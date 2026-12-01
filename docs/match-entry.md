@@ -131,6 +131,33 @@ sensor_range = 55.0
 规则：圈内只有一队 → 进度朝它涨满即占领；两队以上 → 争夺，进度冻结；没人 → 回落至中立。
 **只有"独占且已占领"才得分**（每秒 1 分），争夺时不加分——所以躲着不动一分也拿不到。
 
+### 3.0.1 击杀得分与反杀（落后方怎么翻）
+
+| 事件 | 得分 |
+|---|---|
+| 占点方每秒 | **1** |
+| 击杀任何人 | **6** |
+| 击杀**当前领先方** | 再 **+ min(分差 × 0.25, 30)** |
+| 回合最后 25% 时间内的击杀 | 上面两项 **× 1.5** |
+
+领先队伍的车脚下会亮一圈**金环**（悬赏标记），谁值钱一眼可见。
+
+**翻盘算例**（单队 3 台，回合 90 s）：领先方占点拿到 40 分，落后方一次团灭对方 3 台 →
+`3 × (6 + min(40×0.25, 30)) = 3 × 16 = 48` → 直接反超。再团灭一次就是 96 分差。
+但单次悬赏封顶 30，所以**不会出现"一次团灭抹平整场"**。
+
+设计依据（三条来自实际资料，不是拍脑袋）：
+
+- Riot 的复活机制设计文：翻盘必须"**earned**"——它应当来自领先方的失误，而不是系统白送；
+  同时悬赏会**逼领先方把优势用出去**，而不是苟着（[Comeback Mechanics](https://www.leagueoflegends.com/en-gb/news/dev/quick-gameplay-thoughts-2-25-comeback-mechanics)）。
+- LoL 的悬赏按**个人表现累积、有上限、可被兑现**，不是按名次直接发钱
+  （[Champion gold bounties](https://wiki.leagueoflegends.com/en-us/Champion_gold_bounties)）。
+- 桌游设计角度：明着"补贴落后方"是反竞技、让人不爽的；应该用**斜坡/大动作**（例如末轮翻倍）
+  把翻盘藏进别的机制里，保持"还有 5% 机会"的张力（[Catch-Up Mechanics](https://daniel.games/catch-up-mechanics)）。
+
+所以我们**没有**做"给落后方加分"这类直补；只做了三件事：击杀本身值钱、领先方值更多钱（有上限）、
+末段击杀加权。全部可在 `rules` 里关掉或调平。
+
 `obs["objective"]`：
 
 | 键 | 含义 |
@@ -235,6 +262,11 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | `rules.score_limit` | 单回合得分上限（0 = 不设限，按时间结束） |
 | `rules.capture_sec` | 占点所需秒数 |
 | `rules.score_per_sec` | 持有时每秒得分 |
+| `rules.kill_score` | 每次击杀的基础分（默认 6） |
+| `rules.bounty_ratio` | 悬赏比例：`分差 × 该值`（默认 0.25） |
+| `rules.bounty_cap` | 单次悬赏上限（默认 30） |
+| `rules.final_phase_ratio` | 末段加权覆盖的回合比例（默认 0.25） |
+| `rules.final_phase_multiplier` | 末段击杀分倍数（默认 1.5） |
 | `teams[].units` | 该队提交的场景，**最多 3 个**；顺序对应槽位 0/1/2 |
 
 槽位编号是 `team*3 + slot`（team2 的 unit1 = 槽位 7）。
@@ -268,7 +300,9 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | 字段 | 含义 |
 |---|---|
 | `round_wins` | 赢下的回合数（系列赛的主排序键） |
-| `score` | 夺点累计得分（每回合累加） |
+| `score` | 总得分（夺点 + 击杀，每回合累加） |
+| `kill_points` | 其中击杀基础分 |
+| `bounty_points` | 其中悬赏分 |
 | `kills` | 我造成的、导致对方阵亡的命中数（按 `attacker_team` 归属） |
 | `damage` | 我对**敌方**造成的伤害累计（友军/保护期/0 伤害不计） |
 | `survivors` | 结束时我队还活着几台 |

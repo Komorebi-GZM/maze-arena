@@ -24,6 +24,7 @@ func _ready() -> void:
 	await _test_rounds()
 	await _test_objective_integration()
 	await _test_capture_scores_end_to_end()
+	await _test_comeback()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
@@ -369,6 +370,86 @@ func _test_capture_scores_end_to_end() -> void:
 		check(float((rows[i] as Dictionary)["score"]) == 0.0,
 			"%s 没占点所以 0 分" % str((rows[i] as Dictionary)["name"]))
 	check(int((result["events"] as Dictionary)["objective_changes"]) >= 1, "归属变化被记录")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+func _test_comeback() -> void:
+	suite("反杀机制：击杀分 + 领先悬赏 + 终局加权")
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene], 5.0, 15)
+	cfg.kill_score = 6.0
+	cfg.bounty_ratio = 0.25
+	cfg.bounty_cap = 30.0
+	cfg.final_phase_ratio = 0.25
+	cfg.final_phase_multiplier = 1.5
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+
+	# 1) 基础击杀分（没有分差 → 没有悬赏）
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(is_equal_approx(float(runner._round_score[1]), 6.0), "击杀得基础分 6（%.1f）" % float(runner._round_score[1]))
+	check(int(runner._bounties_awarded) == 0, "分差为 0 时没有悬赏")
+
+	# 2) 打死领先方 → 基础分 + 悬赏（分差 20-6=14，×0.25 = 3.5）
+	runner._round_score[0] = 20.0
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(is_equal_approx(float(runner._bounty_points[1]), 3.5), "悬赏 = 分差 × 比例（%.2f）" % float(runner._bounty_points[1]))
+	check(is_equal_approx(float(runner._round_score[1]), 15.5), "落后方一次击杀 +9.5（%.1f）" % float(runner._round_score[1]))
+	check(int(runner._bounties_awarded) == 1, "记录了一次悬赏")
+
+	# 3) 打死非领先方 → 只有基础分
+	runner._on_hit({"attacker_team": 0, "team": 1, "damage": 42.0, "killed": true})
+	check(is_equal_approx(float(runner._kill_points[0]), 6.0), "打非领先方只拿基础分（%.1f）" % float(runner._kill_points[0]))
+	check(is_equal_approx(float(runner._bounty_points[0]), 0.0), "非领先方不产生悬赏")
+
+	# 4) 悬赏封顶（分差 100，×0.25 = 25 < cap 30；先测 25）
+	runner._round_score[0] = 100.0
+	runner._round_score[1] = 0.0
+	var before := float(runner._round_score[1])
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(is_equal_approx(float(runner._round_score[1]) - before, 31.0), "一次击毁领先方拿 31 分（6+25）")
+
+	# 5) 封顶生效：分差 400 → 悬赏仍 ≤ 30
+	runner._round_score[0] = 400.0
+	runner._round_score[1] = 0.0
+	before = float(runner._round_score[1])
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(is_equal_approx(float(runner._round_score[1]) - before, 36.0), "悬赏封顶 30（6+30）")
+
+	# 6) 终局加权：最后 25% 时间里击杀分 ×1.5
+	runner._round_limit = 90.0
+	runner._round_elapsed = 10.0
+	check(is_equal_approx(float(runner._phase_multiplier()), 1.0), "平时击杀分不加成")
+	runner._round_elapsed = 80.0
+	check(is_equal_approx(float(runner._phase_multiplier()), 1.5), "最后 25% 时间 ×1.5")
+	runner._round_score[0] = 400.0
+	before = float(runner._round_score[1])
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(is_equal_approx(float(runner._round_score[1]) - before, 54.0), "终局一次击杀 9 + 30×1.5 = 54")
+
+	# 7) 领先方有悬赏标记（可视化）
+	runner._round_elapsed = 10.0
+	runner._round_score[0] = 50.0
+	runner._round_score[1] = 0.0
+	runner._refresh_bounty_markers()
+	var markers := 0
+	for child in arena.get_children():
+		if child is BountyMarker:
+			markers += 1
+	check(markers == 1, "领先方仅有的 1 台车带悬赏环（%d）" % markers)
+	runner._round_score[0] = 0.0
+	runner._refresh_bounty_markers()
+	await get_tree().process_frame      # queue_free 要到帧末才真正移除
+	markers = 0
+	for child in arena.get_children():
+		if child is BountyMarker:
+			markers += 1
+	check(markers == 0, "没有领先后标记被清掉")
 
 	arena.queue_free()
 	await get_tree().process_frame

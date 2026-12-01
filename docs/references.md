@@ -46,6 +46,17 @@
 [坦克参数骨架 §5](tank-skeleton.md) 的待接线清单。做法是"公式照着业界常见结构写、
 数值留给参数表"，这样换版本也不用改代码。
 
+## 3.5 反杀/落后方补偿机制
+
+| 来源 | 链接 | 我们取了什么 | 状态 |
+|---|---|---|---|
+| Riot 开发者文《Comeback Mechanics》 | https://www.leagueoflegends.com/en-gb/news/dev/quick-gameplay-thoughts-2-25-comeback-mechanics | 翻盘必须"earned"；悬赏应逼领先方用掉优势；过强/过弱的两端都会毁掉对局 | ✅ 读原文 |
+| LoL Wiki《Champion gold bounties》 | https://wiki.leagueoflegends.com/en-us/Champion_gold_bounties | 悬赏按表现累积、有上限、可被兑现（而不是按名次直接发钱） | ✅ 读原文 |
+| daniel.games《Catch-Up Mechanics》 | https://daniel.games/catch-up-mechanics | 反对"明着补贴落后方"（反竞技/让人不爽）；改用斜坡与大动作（末轮翻倍） | ✅ 读原文 |
+
+落地取舍：**没做**"给落后方送分"；只做"击杀值钱 + 领先方悬赏（按分差、有上限）+ 末段击杀加权"。
+理由与算例见 [比赛入口 §3.0.1](match-entry.md)。
+
 ## 4. 开源载具/坦克项目（只取结构，不取代码）
 
 | 方向 | 我们看了什么 | 结论 | 状态 |

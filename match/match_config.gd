@@ -46,6 +46,17 @@ var score_limit := 0.0
 var capture_sec := 4.0
 ## 持有时每秒得分
 var score_per_sec := 1.0
+
+# —— 击杀与反杀（落后方的"赚回来"通道）——
+## 基础击杀分：击杀本身也是得分手段，但打不过夺点（夺点 1 分/秒）
+var kill_score := 6.0
+## 领先方悬赏比例：悬赏 = (领先方分数 - 第二名分数) × 该比例
+var bounty_ratio := 0.25
+## 单次悬赏上限（防止一次团灭直接抹平整场）
+var bounty_cap := 30.0
+## 终局加权：最后这个比例的回合时间内，击杀分（含悬赏）乘以下面的倍数
+var final_phase_ratio := 0.25
+var final_phase_multiplier := 1.5
 ## [{"name": String, "color": String, "scenes": Array[PackedScene|Null]}]
 var teams: Array = []
 var source_path := ""
@@ -76,6 +87,11 @@ func from_dict(d: Dictionary) -> void:
 		score_limit = float((rules_in as Dictionary).get("score_limit", score_limit))
 		capture_sec = float((rules_in as Dictionary).get("capture_sec", capture_sec))
 		score_per_sec = float((rules_in as Dictionary).get("score_per_sec", score_per_sec))
+		kill_score = float((rules_in as Dictionary).get("kill_score", kill_score))
+		bounty_ratio = float((rules_in as Dictionary).get("bounty_ratio", bounty_ratio))
+		bounty_cap = float((rules_in as Dictionary).get("bounty_cap", bounty_cap))
+		final_phase_ratio = float((rules_in as Dictionary).get("final_phase_ratio", final_phase_ratio))
+		final_phase_multiplier = float((rules_in as Dictionary).get("final_phase_multiplier", final_phase_multiplier))
 	maze = {}
 	var maze_in = d.get("maze", {})
 	if maze_in is Dictionary:
@@ -124,6 +140,16 @@ func validate() -> Array[String]:
 		out.append("capture_sec=%.1f 不在 0.5–60" % capture_sec)
 	if score_per_sec <= 0.0:
 		out.append("score_per_sec 必须为正")
+	if kill_score < 0.0:
+		out.append("kill_score 不能为负")
+	if bounty_ratio < 0.0 or bounty_ratio > 2.0:
+		out.append("bounty_ratio=%.2f 不在 0–2" % bounty_ratio)
+	if bounty_cap < 0.0:
+		out.append("bounty_cap 不能为负")
+	if final_phase_ratio < 0.0 or final_phase_ratio > 0.9:
+		out.append("final_phase_ratio=%.2f 不在 0–0.9" % final_phase_ratio)
+	if final_phase_multiplier < 1.0 or final_phase_multiplier > 5.0:
+		out.append("final_phase_multiplier=%.2f 不在 1–5" % final_phase_multiplier)
 	if teams.is_empty():
 		out.append("没有任何队伍")
 	if teams.size() > TEAM_COUNT:

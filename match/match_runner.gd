@@ -28,6 +28,12 @@ var _score := {}
 var _round_score := {}
 var _round_wins := {}
 var _rounds: Array = []
+var _kill_points := {}
+var _bounty_points := {}
+var _bounties_awarded := 0
+var _round_elapsed := 0.0
+var _round_limit := 0.0
+var _bounty_markers: Array[Node3D] = []
 var _objective_changes := 0
 var _hits := 0
 var _deaths := 0
@@ -76,6 +82,8 @@ func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
 		_score[i] = 0.0
 		_round_wins[i] = 0
 		_round_score[i] = 0.0
+		_kill_points[i] = 0.0
+		_bounty_points[i] = 0.0
 
 ## 跑完所有回合（或到 max_sec 提前收）。每回合重新部署、夺点归零。
 func run(max_sec := -1.0) -> Dictionary:
@@ -99,13 +107,18 @@ func _run_round(index: int, max_sec: float) -> void:
 		_round_score[i] = 0.0
 	var dt := 1.0 / maxf(float(Engine.physics_ticks_per_second), 1.0)
 	var limit := config.effective_round_sec()
+	_round_limit = limit
+	_round_elapsed = 0.0
 	if max_sec >= 0.0:
 		limit = minf(limit, maxf(max_sec - _elapsed, dt))
 	var sec := 0.0
 	while sec < limit:
 		await get_tree().physics_frame
 		sec += dt
+		_round_elapsed = sec
 		_accrue(dt)
+		if int(sec * 60.0) % 30 == 0:
+			_refresh_bounty_markers()
 		if config.score_limit > 0.0 and _best_round_score() >= config.score_limit:
 			break
 		if _teams_alive() <= 1:
@@ -122,6 +135,83 @@ func _run_round(index: int, max_sec: float) -> void:
 		_round_wins[winner] = int(_round_wins.get(winner, 0)) + 1
 	for i in config.teams.size():
 		_score[i] = float(_score.get(i, 0.0)) + float(_round_score.get(i, 0.0))
+
+## 击杀计分（含悬赏与终局加权）。这是落后方的"翻盘通道"，但不能白送：
+## 只有打死**当前领先方**的单位才吃到悬赏，且悬赏 = 分差 × 比例（有上限）。
+func _award_kill(attacker_team: int, victim_team: int) -> void:
+	if attacker_team < 0 or attacker_team >= config.teams.size():
+		return
+	var mult := _phase_multiplier()
+	var points := config.kill_score * mult
+	_kill_points[attacker_team] = float(_kill_points.get(attacker_team, 0.0)) + config.kill_score * mult
+	if config.bounty_ratio > 0.0 and victim_team >= 0 and victim_team != attacker_team:
+		var gap := _bounty_gap()
+		var leader := _leader_team()
+		if leader == victim_team and gap > 0.0:
+			var bounty := minf(gap * config.bounty_ratio, config.bounty_cap) * mult
+			points += bounty
+			_bounty_points[attacker_team] = float(_bounty_points.get(attacker_team, 0.0)) + bounty
+			_bounties_awarded += 1
+	_round_score[attacker_team] = float(_round_score.get(attacker_team, 0.0)) + points
+
+## 当前领先队伍（按本回合得分；没有正分则 -1）
+func _leader_team() -> int:
+	var best := -1
+	var best_score := 0.0
+	for i in config.teams.size():
+		var sc := float(_round_score.get(i, 0.0))
+		if sc > best_score + 0.001:
+			best_score = sc
+			best = i
+	if best_score <= 0.001:
+		return -1
+	return best
+
+## 领先幅度 = 第一名 - 第二名（悬赏只跟"领先多少"挂钩，不跟绝对分数挂钩）
+func _bounty_gap() -> float:
+	var first := 0.0
+	var second := 0.0
+	for i in config.teams.size():
+		var sc := float(_round_score.get(i, 0.0))
+		if sc > first:
+			second = first
+			first = sc
+		elif sc > second:
+			second = sc
+	return maxf(first - second, 0.0)
+
+## 终局加权：最后 final_phase_ratio 的回合时间内击杀分翻倍，给"最后还能翻"留窗口
+func _phase_multiplier() -> float:
+	if config.final_phase_ratio <= 0.0 or config.final_phase_multiplier <= 1.0:
+		return 1.0
+	if _round_limit <= 0.0:
+		return 1.0
+	if _round_elapsed >= _round_limit * (1.0 - config.final_phase_ratio):
+		return config.final_phase_multiplier
+	return 1.0
+
+## 悬赏标记：给领先方每台活车套一圈金环（只是可视化）
+func _refresh_bounty_markers() -> void:
+	for node in _bounty_markers:
+		if is_instance_valid(node):
+			node.queue_free()
+	_bounty_markers.clear()
+	if arena == null:
+		return
+	var leader := _leader_team()
+	if leader < 0 or _bounty_gap() <= 0.0:
+		return
+	for slot in arena.slots:
+		var s := slot as SpawnSlot
+		if s == null or s.team_index != leader:
+			continue
+		var unit := s.deployed_unit
+		if not is_instance_valid(unit):
+			continue
+		var marker := BountyMarker.new()
+		arena.add_child(marker)
+		marker.attach(unit)
+		_bounty_markers.append(marker)
 
 ## 夺点计分：只有"独占且已占领"才加分；争夺/衰减都不加
 func _accrue(dt: float) -> void:
@@ -207,6 +297,8 @@ func to_dict() -> Dictionary:
 			"damage": snappedf(float(_damage.get(i, 0.0)), 0.1),
 			"survivors": _alive_of_team(i),
 			"score": snappedf(float(_score.get(i, 0.0)), 0.1),
+			"kill_points": snappedf(float(_kill_points.get(i, 0.0)), 0.1),
+			"bounty_points": snappedf(float(_bounty_points.get(i, 0.0)), 0.1),
 			"round_wins": int(_round_wins.get(i, 0)),
 		})
 	var ranking := _rank(rows)
@@ -233,6 +325,7 @@ func to_dict() -> Dictionary:
 			"deaths": _deaths,
 			"violations": _violations,
 			"objective_changes": _objective_changes,
+			"bounties": _bounties_awarded,
 			"deployed": total_deployed,
 			"rejected": _rejected_count(),
 		},
@@ -250,6 +343,7 @@ func _on_hit(info: Dictionary) -> void:
 		_damage[team] = float(_damage.get(team, 0.0)) + damage
 	if bool(info.get("killed", false)):
 		_kills[team] = int(_kills.get(team, 0)) + 1
+		_award_kill(team, int(info.get("team", -1)))
 
 func _on_destroyed(info: Dictionary) -> void:
 	_deaths += 1
