@@ -12,6 +12,8 @@
 - **阶段 D 测评** `tools/tournament.sh --seeds=1-20`：拉 `team/*` → 三点 diff 范围审计 →
   `/tmp` 隔离工作树（复用导入缓存，省约 5 分钟）→ 逐种子开打 → **复现校验**（同 seed 两次逐字段一致）
   → 排名 + `provenance.json` 溯源
+- **范围审计的两个前置**：`team/<id>` 必须基于基准 tag（祖先检查，否则三点 diff 会把基准改动算到队伍头上）；
+  `--no-fetch` 支持离线测评（直接用已有的 `origin/team/*`）
 - **汇总** `tools/standings.gd`：零外部依赖（不需要 Python / jq）的排名表，出 md + csv；
   `--compare` 做跨机逐字段复现校验
 - **文档** `docs/workflow.md`：三台机器的分工、"绝不该做什么"、错位代价表
