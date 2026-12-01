@@ -246,7 +246,8 @@ teams/          _template/（模板）example/（可跑示例）<队名>/（各�
 examples/rl/    evaluate.py（多种子批量评测，无需 socket / SB3）
 tools/fixtures/ garrison.gd（占点演示夹具）dumb_driver.gd  capture_demo.json
 tools/          tests.gd  combat_tests.gd  tank_tests.gd  match_tests.gd  arena_cli.gd  match_cli.gd  launch.sh  run_tests.sh
-docs/           ai-briefing.md  api-surface.md  match-entry.md  tank-skeleton.md  rl-bridge.md
+                standings.gd（汇总排名）tournament.sh（组织方测评）team_check.sh  training_setup.sh
+docs/           ai-briefing.md  api-surface.md  match-entry.md  tank-skeleton.md  rl-bridge.md  workflow.md
 docs/prompts/   alpha.md  bravo.md  charlie.md  delta.md（四份可直接下发的任务书）
                 arena-entry-spec.md  arena-launch.md  references.md  CHANGELOG.md
 ```
@@ -278,6 +279,7 @@ docs/prompts/   alpha.md  bravo.md  charlie.md  delta.md（四份可直接下发
 | 搞清规则、观测、比分、加时 | [比赛入口 match-entry](docs/match-entry.md) |
 | 调参数、看公平预算 | [坦克参数骨架 tank-skeleton](docs/tank-skeleton.md) |
 | 做训练 / 接 SB3 | [强化学习桥接 rl-bridge](docs/rl-bridge.md) |
+| 分清「谁在哪台机器做什么」 | [三阶段工作流 workflow](docs/workflow.md) |
 | 摆场景、改地图、跑清单 | [接入规范](docs/arena-entry-spec.md) / [交付入口](docs/arena-launch.md) |
 | 这版改了什么 / 底线在哪 | [CHANGELOG](docs/CHANGELOG.md) / [参考来源](docs/references.md) |
 

@@ -49,8 +49,12 @@ bash tools/launch.sh match --config=teams/mytank/match.json --out=teams/mytank/r
 
 ## 提交前自查清单
 
+一条命令全覆盖：`bash tools/team_check.sh <你的队名>`（六项门禁，全绿才推）
+
+- [ ] 文件齐：`tank.gd` / `tank.tscn` / `spec.tres`（训练过的队伍再加 `policy.json`）
 - [ ] `bash tools/launch.sh check --config=...` 全绿（每槽 OK，没有 FAIL）
 - [ ] 自己的 `TankSpec` 合规：`spec.violations()` 为空
-- [ ] 没有改 `arena/**`、`tank/**`
+- [ ] 没有改 `arena/**`、`tank/**`、`tools/**`、`docs/**`、`teams/final.json`
 - [ ] `_decide` 里没有遍历场景树/读 `arena.grid`（规则红线）
 - [ ] `match` 跑满全场不报错，`events.rejected` 为 0
+- [ ] 推到 `team/<你的队名>` 分支，而不是 `main` 或 `tournament/*`

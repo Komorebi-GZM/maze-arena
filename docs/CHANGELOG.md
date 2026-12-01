@@ -1,5 +1,22 @@
 # 变更与存档
 
+## v0.2.2 — 2026-12-01（三阶段工作流）
+
+把「写码 / 训练 / 测评」按**机器**切开，并给每个阶段一个可执行的出口检查。
+规则数值与 v0.2.1 **完全一致**，所以两个 tag 的成绩可比。
+
+- **阶段 A 门禁** `tools/team_check.sh <id>`：文件 / 本队配置 / 四队同场（只看本队槽位）/
+  权重加载 / diff 范围 / 15 s 冒烟，六项逐条打印
+- **阶段 C 门禁** `tools/training_setup.sh`：Godot 与 Python 版本、依赖缺失、磁盘；
+  `--install` 建 `.venv-train` 装 SB3 + gymnasium（不污染系统 Python）
+- **阶段 D 测评** `tools/tournament.sh --seeds=1-20`：拉 `team/*` → 三点 diff 范围审计 →
+  `/tmp` 隔离工作树（复用导入缓存，省约 5 分钟）→ 逐种子开打 → **复现校验**（同 seed 两次逐字段一致）
+  → 排名 + `provenance.json` 溯源
+- **汇总** `tools/standings.gd`：零外部依赖（不需要 Python / jq）的排名表，出 md + csv；
+  `--compare` 做跨机逐字段复现校验
+- **文档** `docs/workflow.md`：三台机器的分工、"绝不该做什么"、错位代价表
+- **任务书** 四份同步为 A/B/C 三阶段 + **两次推送**（代码一次、权重一次）
+
 ## v0.2.1 — 2026-12-01（可训练版）
 
 - **复活**：`RespawnRule.delay(死亡时刻) -> 复活时长`，越靠后越快（8 s → 2 s）；
