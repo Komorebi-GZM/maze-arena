@@ -11,4 +11,4 @@ if ! timeout 90 "$GODOT" --headless --path . --quit-after 1200 res://tools/tests
 	:
 fi
 grep -vE "Could not create directory|Error attempting to create data dir|Failed to open log file|ensure_user_data_dir|rotate_file|make_dir_recursive|dir_access\.cpp|os\.cpp:|logger\.cpp" "$LOG"
-grep -q ", 0 failed" "$LOG"
+grep -q ", 0 failed" "$LOG" && ! grep -q "SCRIPT ERROR" "$LOG"

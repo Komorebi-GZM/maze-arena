@@ -20,6 +20,8 @@ func _ready() -> void:
 	test_generator()
 	test_layout()
 	test_builder()
+	await test_main_scene_setup()
+
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 
@@ -153,3 +155,20 @@ func test_builder() -> void:
 	check(sx[0].origin.distance_to(MazeBuilder.cell_to_world(g.spawn_cells[0], cfg)) < 0.001, "出生变换落在出生格中心")
 	check(sx[0].basis.z.dot(Vector3(1, 0, 1)) > 0.0, "0 号出生位朝地图中心")
 	b.queue_free()
+
+func test_main_scene_setup() -> void:
+	suite("主场景装配")
+	var packed: PackedScene = load("res://arena/scene/main.tscn")
+	check(packed != null, "main.tscn 可加载")
+	var m = packed.instantiate()
+	add_child(m)
+	await get_tree().process_frame
+	check(m.grid != null, "启动后已生成网格")
+	check(m.builder != null and m.builder.get_child_count() > 0, "构建器已产出节点")
+	check(m.camera_rig != null and m.camera_rig.camera != null, "相机已就位")
+	check(m.overlay != null and not m.overlay.visible, "网格叠层默认隐藏")
+	var expect := MazeGenerator.generate(MazeConfig.new().normalized(), 999).hash()
+	m.regenerate(999)
+	check(m.rng_seed == 999, "regenerate 采用指定种子")
+	check(m.grid.hash() == expect, "重生成结果与生成器一致")
+	m.queue_free()
