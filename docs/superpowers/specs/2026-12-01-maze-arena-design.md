@@ -156,7 +156,8 @@ tools/
 | 地面碰撞 | `StaticBody3D` + `BoxShape3D`（薄板，顶面 y=0） | 防止穿透掉落 |
 | 基地标识 | 4 个贴着地面的薄片（红/蓝/绿/黄） | 便于人类分辨四队区域 |
 | 光照 | `DirectionalLight3D`（开阴影，斜射）+ `WorldEnvironment` 环境光 | 墙体投斜影是 2.5D 观感的关键 |
-| 材质 | 纯色 `StandardMaterial3D`，无外部贴图 | 不引入美术资源依赖 |
+| 材质 | `ORMMaterial3D` + Poly Haven CC0 贴图（混凝土/沥青/金属），世界三平面投影；缺图回退纯色 | MultiMesh 无逐块 UV，三平面是唯一连续贴图方式 |
+| 装饰 | 墙顶压条、混凝土地坪、基地色块+描边（MultiMesh + 顶点色），全部无碰撞 | 物理契约不变 |
 
 碰撞层：`1 = world`，仅场地占用。`StaticBody3D` 的 `collision_layer = 1`，`collision_mask = 0`。
 
@@ -224,7 +225,8 @@ tools/
 | 生成 + 构建耗时 | < 2 s（Apple Silicon） |
 | 场地 draw call | ≤ 10 |
 | 静态碰撞体 | ≤ 400 |
-| 运行时内存增量 | < 60 MB |
+| 运行时显存 | ≈230 MB（2K 贴图 VRAM 压缩 + 4096 阴影图）；draw call 12 |
+| 仓库增量 | ≈32 MB（CC0 素材，不做 LFS） |
 
 ## 11. 风险与缓解
 

@@ -1,6 +1,8 @@
 class_name ArenaMain
 extends Node3D
 
+const HDRI_PATH := "res://assets/env/wasteland_clouds_1k.hdr"
+
 @export var config: MazeConfig
 ## 四队注入通道：按 slot 顺序放 12 个场景（team0 的 3 个槽在最前）。
 ## 场地代码不引用任何外部路径，只持有这里塞进来的 PackedScene。
@@ -12,12 +14,14 @@ var camera_rig: CameraRig
 var overlay: GridOverlay
 var walker: ProbeWalker
 var slots: Array[SpawnSlot] = []
+var materials: ArenaMaterials
 var rng_seed: int = 0
 
 func _ready() -> void:
 	if config == null:
 		config = MazeConfig.new()
 	_setup_environment()
+	materials = ArenaMaterials.build()
 	builder = MazeBuilder.new()
 	builder.name = "Maze"
 	add_child(builder)
@@ -38,7 +42,7 @@ func regenerate(seed_value: int) -> void:
 		return
 	rng_seed = seed_value
 	grid = MazeGenerator.generate(config, rng_seed)
-	builder.build(grid, config)
+	builder.build(grid, config, materials)
 	overlay.build(grid, config)
 	_place_slots()
 	walker.global_position = MazeBuilder.cell_to_world(grid.spawn_cells[0], config) + Vector3(0.0, 1.2, 0.0)
@@ -82,39 +86,82 @@ func _place_slots() -> void:
 		print("arena units: deployed=%d rejected=%d" % [deployed, failed])
 
 func _setup_environment() -> void:
-	var light := DirectionalLight3D.new()
-	light.name = "Sun"
-	light.rotation_degrees = Vector3(-40.0, -35.0, 0.0)
-	light.light_energy = 1.25
-	light.shadow_enabled = true
-	light.directional_shadow_max_distance = 500.0
-	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	add_child(light)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-62.0, -30.0, 0.0)
+	sun.light_color = Color(1.0, 0.94, 0.86)
+	sun.light_energy = 1.95
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 500.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	add_child(sun)
 
-	# 补光：不投影，只把被墙阴影压黑的通道提亮（三点光的 fill）。
+	# 补光：不投影，把被墙阴影压黑的通道提亮（三点光的 fill）
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
-	fill.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	fill.light_energy = 0.45
-	fill.light_color = Color(0.78, 0.84, 1.0)
+	fill.rotation_degrees = Vector3(-25.0, 150.0, 0.0)
+	fill.light_energy = 0.16
+	fill.light_color = Color(0.72, 0.80, 1.0)
 	fill.shadow_enabled = false
 	add_child(fill)
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.09, 0.10, 0.12)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.45, 0.47, 0.50)
-	env.ambient_light_energy = 0.5
-	world_env.environment = env
+	world_env.environment = _make_environment()
 	add_child(world_env)
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key := event as InputEventKey
-		if key.keycode == KEY_R:
-			regenerate(randi())
-		elif key.keycode == KEY_TAB:
-			overlay.visible = not overlay.visible
+## 环境来自 CC0 的 wasteland HDRI（assets/env），缺图时回退纯色背景。
+func _make_environment() -> Environment:
+	var env := Environment.new()
+	var hdr := load(HDRI_PATH)
+	if hdr is Texture2D:
+		var pano := PanoramaSkyMaterial.new()
+		pano.panorama = hdr
+		pano.filter = true
+		pano.energy_multiplier = 0.65
+		var sky := Sky.new()
+		sky.sky_material = pano
+		sky.radiance_size = Sky.RADIANCE_SIZE_256
+		env.sky = sky
+		# HDRI 只作为环境光/反射来源：俯视镜头若把它当可见背景，画面全是它地平线的草地。
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.055, 0.058, 0.064)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 0.38
+		env.ambient_light_energy = 0.38
+	else:
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.09, 0.10, 0.12)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.45, 0.47, 0.50)
+		env.ambient_light_energy = 0.38
+
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.15
+	env.tonemap_white = 6.0
+
+	# 环境光遮蔽：迷宫缝隙与墙脚需要接触阴影才有体积感
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.6
+
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.1
+
+	# 距离雾：地图 125 单位、相机约 250 单位远，指数雾给远处加空气感
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.62, 0.56, 0.48)
+	env.fog_light_energy = 1.0
+	env.fog_density = 0.0006
+	env.fog_sky_affect = 0.0
+
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 1.15
+	return env

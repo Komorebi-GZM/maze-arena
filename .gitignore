@@ -2,3 +2,4 @@
 *.translation
 .superpowers/
 .shot/
+docs/*.png.import

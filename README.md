@@ -4,9 +4,24 @@
 四支队伍各自实现独立算法与参数的车辆，通过出生槽接入同一个物理场地对抗。
 
 - 引擎：Godot **4.7.2** stable（本项目用 `/Applications/Godot.app` 验证）
-- 无外部美术资源：墙体、地板、基地标识全部由代码生成
+- 美术资源全部为 **CC0**（Poly Haven 混凝土/沥青/金属板 + 废土 HDRI），见 [assets/CREDITS.md](assets/CREDITS.md)；贴图缺失时自动回退纯色，项目仍可运行
 
-![竞技场](docs/screenshot.png)
+| 美化前（纯色） | 美化后（CC0 材质） |
+|---|---|
+| ![before](docs/screenshot-flat.png) | ![after](docs/screenshot.png) |
+
+## 画面构成
+
+| 元素 | 做法 | draw call |
+|---|---|---|
+| 墙体 | MultiMesh + 混凝土 PBR（世界三平面投影） | 1 |
+| 地面 | 单张平面 + 沥青 PBR | 1 |
+| 墙顶压条 | MultiMesh + 金属板 | 1 |
+| 混凝土地坪（四基地 + 广场） | MultiMesh（同混凝土、压暗） | 1 |
+| 四队色块 / 描边 | MultiMesh + 顶点色（描边不受光，保证远距离可读） | 1 + 1 |
+| 合计 | | **12**（含光照与阴影 pass） |
+
+实测：`video_mem ≈ 230 MB`（2K 贴图已开 VRAM 压缩 + 4096 阴影图）。键控点：`sun.light_energy` / `env.fog_density` / `env.adjustment_contrast` / `ArenaMaterials.uv1_scale`。
 
 ## 运行
 
@@ -59,7 +74,7 @@ bash tools/run_tests.sh
 
 先 `--import` 注册 `class_name`，再 headless 跑 `tools/tests.tscn`，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
 
-覆盖内容（94 项断言）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言。
+覆盖内容（105 项断言）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言。
 
 ## 目录
 
@@ -95,5 +110,6 @@ docs/           arena-entry-spec.md（接入规范）  superpowers/（设计 spe
 
 - 没有任何坦克、武器、回合与计分逻辑（本阶段刻意不做）。
 - 出生槽默认为空；接入方通过 `ArenaMain.slot_scenes` 注入。
+- 美术是"军事废土"取向；想更干净就把 `arena_materials.gd` 里的 `albedo_color` 提亮、`fog_density` 降到 0，想更旧就把沥青换成 gravel、墙脚加锈迹材质。
 - 场地只支持正方形地图（非方形会被归一）；`base_size` 强制奇数、`plaza_size` 自动对齐奇偶，否则四重对称会被破坏。
 - 网格叠层与调试角色仅为人类观察服务。

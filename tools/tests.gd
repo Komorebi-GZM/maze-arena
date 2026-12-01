@@ -28,6 +28,7 @@ func _ready() -> void:
 	test_mesh_and_disabled()
 	test_layer1_rejected()
 	test_hash_includes_spawns()
+	test_arena_materials()
 	test_decoupling()
 	test_acceptance()
 	test_validator()
@@ -309,7 +310,11 @@ func test_acceptance() -> void:
 	var b := MazeBuilder.new()
 	add_child(b)
 	b.build(g, cfg)
-	check(b.wall_collider_count() == g.wall_cells().size(), "碰撞体与墙格一一对应")
+	check(b.wall_collider_count() == g.wall_cells().size(), "碰撞体与墙格一一对应（装饰不改变物理）")
+	check(b.has_node("WallTrim") and b.get_node("WallTrim").get_child_count() == 0,
+		"墙顶压条存在且不带碰撞体")
+	check(b.has_node("BasePads") and b.has_node("BaseFrames"), "基地色块与边框存在")
+	check(b.has_node("Aprons") and b.get_node("Aprons").get_child_count() == 0, "混凝土地坪存在且无碰撞体")
 	check(b.wall_collider_count() <= 400, "碰撞体 %d <= 400" % b.wall_collider_count())
 	b.queue_free()
 
@@ -494,12 +499,12 @@ func test_injection_and_layout() -> void:
 			pos_ok = false
 	check(pos_ok, "墙碰撞体位置 == 墙格世界坐标（前 30 个）")
 	# 基地薄片与基地矩形中心对齐
-	var pad := b.get_node_or_null("BasePadTeam0") as MeshInstance3D
 	var rect: Rect2i = g.base_rects[0]
 	var offset := float(rect.size.x - 1) * cfg.cell_size * 0.5
 	var expect_pad := MazeBuilder.cell_to_world(rect.position, cfg) + Vector3(offset, 0.0, offset)
-	check(pad != null and Vector2(pad.position.x - expect_pad.x, pad.position.z - expect_pad.z).length() < 0.01,
-		"基地薄片中心 == 基地矩形中心")
+	var pad_ok := b.pad_centers.size() == 4 \
+		and Vector2(b.pad_centers[0].x - expect_pad.x, b.pad_centers[0].z - expect_pad.z).length() < 0.01
+	check(pad_ok, "基地色块中心 == 基地矩形中心")
 	b.queue_free()
 
 	# C1：注入通道
@@ -585,3 +590,19 @@ func test_shape_types_and_offtree() -> void:
 	var r2 := DeploymentValidator.validate(off)
 	check(not r2.ok and "场景树" in str(r2.reasons), "离树校验被明确拒绝")
 	off.free()
+
+func test_arena_materials() -> void:
+	suite("竞技场材质")
+	var mats := ArenaMaterials.build()
+	check(mats.has_textures, "四套贴图全部加载成功")
+	check(mats.wall is ORMMaterial3D, "墙面用 ORMMaterial3D")
+	check(mats.apron is ORMMaterial3D and mats.trim is ORMMaterial3D, "地坪/压条同样走 PBR")
+	var wall := mats.wall as ORMMaterial3D
+	check(wall.uv1_triplanar and wall.uv1_world_triplanar, "墙面开世界三平面映射（MultiMesh 无逐块 UV）")
+	check(wall.albedo_texture != null and wall.normal_texture != null and wall.orm_texture != null,
+		"albedo/normal/orm 三张都在")
+
+	var fallback := ArenaMaterials.build("res://assets/does_not_exist")
+	check(not fallback.has_textures, "贴图缺失时标记为回退")
+	check(fallback.wall is StandardMaterial3D, "回退到纯色 StandardMaterial3D")
+	check(fallback.wall.albedo_color.a >= 0.0, "回退材质可用")

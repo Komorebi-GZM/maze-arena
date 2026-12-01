@@ -176,7 +176,9 @@ static func _carve_rects(grid: MazeGrid, size: int, cfg: MazeConfig) -> void:
 		var rect := Rect2i(o, Vector2i(b, b))
 		grid.base_rects.append(rect)
 		_fill(grid, rect)
-	_fill(grid, _plaza_rect(size, cfg, b))
+	var plaza := _plaza_rect(size, cfg, b)
+	grid.plaza_rect = plaza
+	_fill(grid, plaza)
 
 ## 广场必须与 size 同奇偶，否则矩形不以中心为不动点，四重对称会被打破。
 static func _plaza_rect(size: int, cfg: MazeConfig, base_size: int) -> Rect2i:

@@ -6,6 +6,7 @@ var height: int
 var cells: PackedByteArray
 var spawn_cells: Array[Vector2i] = []
 var base_rects: Array[Rect2i] = []
+var plaza_rect: Rect2i = Rect2i()
 
 func _init(w: int = 0, h: int = 0) -> void:
 	width = maxi(w, 0)
