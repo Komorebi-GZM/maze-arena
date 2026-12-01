@@ -38,6 +38,9 @@ done
 if grep -q "MLPPolicy" "$DIR/tank.gd" 2>/dev/null && [ ! -f "$DIR/policy.json" ]; then
 	warn "tank.gd 里用了 MLPPolicy 但没有 policy.json —— 现在能加载吗？"
 fi
+if [ -f "$DIR/policy.json" ] && ! grep -q "MLPPolicy" "$DIR/tank.gd" 2>/dev/null; then
+	warn "有 policy.json 但 tank.gd 没引用 MLPPolicy —— 权重白训了"
+fi
 
 step "2/6 导入资源"
 if [ ! -f .godot/global_script_class_cache.cfg ]; then

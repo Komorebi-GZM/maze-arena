@@ -94,6 +94,13 @@ if [ -z "$BASE" ]; then
 fi
 BASE_COMMIT="$(git rev-parse "$BASE^{commit}" 2>/dev/null)" || die "基准 ref 无效: $BASE"
 echo "基准      : $BASE ($(git rev-parse --short "$BASE_COMMIT"))"
+# 不变式：下发分支的 tip 必须**正好**是基准 tag。否则队伍从 tip 拉的分支会被三点 diff
+# 把"基准之后的提交"算成越界改动（merge-base 退到 tag，别人的改动全记在队伍头上）。
+HEAD_COMMIT="$(git rev-parse HEAD)"
+if [ "$HEAD_COMMIT" != "$BASE_COMMIT" ]; then
+	echo "警告: 当前 HEAD ($(git rev-parse --short "$HEAD_COMMIT")) 不是基准 $BASE 的提交；" >&2
+	echo "      若队伍从 HEAD 拉分支，范围审计会把基准之后的提交算成越界。确认下发点后再说。" >&2
+fi
 echo "配置      : ${CONFIG}（$(shasum -a 256 "$CONFIG" | cut -c1-12)…）"
 
 SEED_LIST="$(expand_seeds "$SEEDS")"

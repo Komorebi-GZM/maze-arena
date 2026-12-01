@@ -118,6 +118,16 @@ bash tools/tournament.sh --seeds=1-20
 
 测评机**只读**：不 clone 到你的工作目录、不改任何 `teams/**`，跑完只留 `results/`。
 
+跨机校验（推荐）：把测评机的 `results/<戳>/seed-1.json` 拿到另一台机器上，
+`bash tools/launch.sh standings --compare=A.json,B.json` 逐字段比分数/伤害/击杀/回合胜场/胜者。
+一致才认这批排名——否则说明引擎或代码版本没对齐。
+
+### 一条不变式：下发分支的 tip = 基准 tag
+
+队伍从哪个提交拉分支，测评就从哪个 tag 做三点 diff。两者不一致时，
+"基准之后的提交"会被算进队伍范围（merge-base 退到 tag），四队集体判越界。
+`tournament.sh` 在 HEAD ≠ tag 时会警告——看到警告先对齐，再开打。
+
 ## 6. 门禁速查
 
 | 阶段 | 命令 | 通过标志 | 失败怎么办 |

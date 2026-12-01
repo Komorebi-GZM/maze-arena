@@ -158,5 +158,7 @@ python3 examples/rl/evaluate.py --config teams/charlie/match.json --seeds 1-20 \
 | 一直打不到人 | 炮塔先用 `contact.bearing_sin` 归零，再 `fire` |
 | 参数不合规 | `check` 逐槽报原因，按提示改 `spec.tres` |
 | `git pull` 后跑不动 | 换分支后先 `godot --headless --path . --import` |
+| 训练脚本说缺 `stable_baselines3` | 用了系统 Python；改用 `.venv-train/bin/python` |
+| 测评脚本说「这是浅克隆」 | 克隆时用了 `--depth`；`git fetch --unshallow` 再跑 |
 
 开始。先 `check` + `godot_env.py 200` 确认基线能通，再动算法。
