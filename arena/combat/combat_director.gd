@@ -14,7 +14,6 @@ signal unit_destroyed(info: Dictionary)
 signal rule_violation(info: Dictionary)
 
 var rules := CombatRules.new()
-var chassis := ChassisBaseline.new()
 
 var _units := {}
 var _bounds := 62.5
@@ -125,18 +124,20 @@ func request_fire(shooter: Node3D, origin: Vector3, aim_dir: Vector3, weapon_id:
 		return {"accepted": true, "hit": false, "blocked": true}
 
 	var local_hit: Vector3 = (collider as Node3D).global_transform.affine_inverse() * (hit["position"] as Vector3)
-	var result := apply_damage(collider, local_hit, hit["normal"], dir, weapon_id)
+	var result := apply_damage(collider, local_hit, hit["normal"], dir, weapon_id, shooter)
 	return {
 		"accepted": true, "hit": true, "blocked": false,
 		"target": collider, "zone": result["zone"], "zone_source": result["zone_source"],
 		"angle_factor": result["angle_factor"], "damage": result["damage"], "killed": result["killed"],
-		"protected": result.get("protected", false),
+		"protected": result.get("protected", false), "friendly": result.get("friendly", false),
+		"attacker": shooter, "attacker_team": result.get("attacker_team", -1),
 	}
 
 # ---------------- 伤害结算 ----------------
 
+## 伤害结算。attacker 用于`friendly_fire`判定与战果归属（击杀算谁的）。
 func apply_damage(target: Node3D, hit_local: Vector3, hit_normal: Vector3,
-		ray_dir: Vector3, weapon_id: String) -> Dictionary:
+		ray_dir: Vector3, weapon_id: String, attacker: Node3D = null) -> Dictionary:
 	var st = _state_of(target)
 	if st == null:
 		return {"damage": 0.0, "zone": "", "zone_source": "", "angle_factor": 0.0, "killed": false}
@@ -155,7 +156,13 @@ func apply_damage(target: Node3D, hit_local: Vector3, hit_normal: Vector3,
 	var angle := HitZones.angle_factor(ray_dir, hit_normal, rules.angle_min_factor)
 	var damage := WeaponTable.damage_of(weapon_id) * angle * mult
 	var protected: bool = _now < st.spawn_protect_until
-	if protected:
+	var attacker_st = _state_of(attacker) if is_instance_valid(attacker) else null
+	var attacker_team := -1
+	if attacker_st != null:
+		attacker_team = attacker_st.team
+	# 友军伤害：规则关掉时同队互射 0 伤害（但仍然消耗冷却，不做"空枪骗冷却"的漏洞）
+	var friendly: bool = attacker_team >= 0 and attacker_team == st.team and not rules.friendly_fire
+	if protected or friendly:
 		damage = 0.0
 
 	match zone:
@@ -180,11 +187,14 @@ func apply_damage(target: Node3D, hit_local: Vector3, hit_normal: Vector3,
 	var info := {
 		"target": target, "team": st.team, "zone": zone, "zone_source": zone_info["source"],
 		"damage": damage, "angle_factor": angle, "protected": protected,
+		"attacker": attacker if is_instance_valid(attacker) else null,
+		"attacker_team": attacker_team, "friendly": friendly,
 		"hull": st.hull, "turret": st.turret, "track": st.track, "killed": killed,
 	}
 	unit_hit.emit(info)
 	_notify(target, {"type": "hit", "zone": zone, "damage": damage, "hull": st.hull,
-		"turret": st.turret, "track": st.track, "killed": killed})
+		"turret": st.turret, "track": st.track, "killed": killed,
+		"attacker_team": attacker_team, "friendly": friendly})
 	if killed:
 		unit_destroyed.emit(info)
 		_notify(target, {"type": "destroyed", "team": st.team})
@@ -192,7 +202,8 @@ func apply_damage(target: Node3D, hit_local: Vector3, hit_normal: Vector3,
 		if is_instance_valid(target):
 			target.call_deferred("queue_free")
 	return {"damage": damage, "zone": zone, "zone_source": zone_info["source"],
-		"angle_factor": angle, "killed": killed, "protected": protected}
+		"angle_factor": angle, "killed": killed, "protected": protected,
+		"friendly": friendly, "attacker_team": attacker_team}
 
 # ---------------- 场地硬限制 ----------------
 

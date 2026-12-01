@@ -72,7 +72,7 @@ func _decide(obs: Dictionary) -> Dictionary:
 | 火力 | `caliber_mm` `reload_sec` `aim_time_sec` `damage` `penetration_mm` `normalization_deg` `ricochet_deg` | 公平分数、决策（何时开火）、**下一层装甲模型** |
 | 机动 | `max_speed` `accel` `turn_rate` `turret_rate` `mass_t` | `TankMover` 实际执行、公平分数 |
 | 防护 | `hull_hp` `front_mm` `side_mm` `rear_mm` `turret_mm` | 公平分数、下一层装甲模型 |
-| 感知 | `sensor_range` `sensor_rays` `sensor_refresh_hz` | `TankSensors` 实际执行、观测维度 |
+| 感知 | `sensor_range` `sensor_rays` | `TankSensors` 实际执行、观测维度 |
 | 外形 | `hull_size` `turret_size` `barrel_length` `barrel_radius` `track_width` `track_height` | `TankLayout` → `TankModelBuilder` |
 
 ## 3. 公平契约（`TankLimits`）
@@ -110,7 +110,6 @@ func _decide(obs: Dictionary) -> Dictionary:
 | `max_speed` | ✅ 裁判每帧钳制 ≤ 14，`TankMover` 按 spec 自限 | 双层保险 |
 | `turret_rate` / `turn_rate` / `accel` | ✅ `TankMover` 执行 | 超上限由 R4 拦在参数校验 |
 | `sensor_range` / `sensor_rays` | ✅ `TankSensors` 执行 | 观测维度因此固定 |
-| `sensor_refresh_hz` | ⚠️ 只进参数校验 | 目前每物理帧都扫一次；节流会让观测变旧，需与 `action_repeat` 一起设计 |
 | `primary_weapon` | ✅ 裁判只认武器表 ID | 自报伤害无效 |
 | `reload_sec` | ⚠️ 只能**更慢**，不能更快 | 裁判按武器表冷却执行 |
 | `hull_hp` / 部位 HP | ⚠️ 不生效（裁判用固定 100/55/70） | 见 §5 |
@@ -118,8 +117,8 @@ func _decide(obs: Dictionary) -> Dictionary:
 | `normalization_deg` / `ricochet_deg` | ❌ 未接线 | 同上 |
 | `mass_t` | ⚠️ 只进分数与审计 | 未参与加速度计算 |
 
-`TankSpec.referee_loadout()` 明确返回"裁判今天会采信的部分"（武器 + 自限速度），
-其它字段标为声明值。**不要以为改 `damage` 就能改伤害**——伤害只认裁判的武器表。
+裁判侧读取参数快照的入口是 `TankAgent.get_spec_for_referee()`（见下节"执法点"），
+不满足 `TankLimits` 的车直接拒绝部署。**不要以为改 `damage` 就能改伤害**——伤害只认裁判的武器表。
 
 ## 5. 下一层要接线的东西（按优先级）
 

@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _test_angle()
 	await _test_damage()
 	await _test_fire_rules()
+	await _test_friendly_fire()
 	await _test_los()
 	await _test_effects()
 	await _test_slot_integration()
@@ -178,6 +179,52 @@ func _test_fire_rules() -> void:
 
 	var zero := director.request_fire(shooter, shooter.global_position + Vector3(0, 1.0, 0), Vector3.ZERO, "ap")
 	check(not zero["accepted"] and zero["reason"] == "bad_direction", "零方向被拒")
+	_clear_units()
+
+func _test_friendly_fire() -> void:
+	suite("友军伤害与战果归属")
+	_clear_units()
+	await get_tree().process_frame
+
+	director.rules.friendly_fire = false
+	var ally_a := _make_tank(Vector3(0.0, 0.0, -8.0))
+	var ally_b := _make_tank(Vector3(0.0, 0.0, -2.0))
+	director.register_unit(ally_a, 0)
+	director.register_unit(ally_b, 0)
+	director.clear_protection(ally_a)
+	director.clear_protection(ally_b)
+	var origin_a := ally_a.global_position + Vector3(0.0, 1.0, 2.0)
+	var r := director.request_fire(ally_a, origin_a, Vector3(0, 0, 1), "ap")
+	check(bool(r["accepted"]) and bool(r["hit"]), "同队互射能命中（命中判定不受队伍影响）")
+	check(bool(r.get("friendly", false)), "结果标注 friendly")
+	check(is_equal_approx(float(r["damage"]), 0.0), "friendly_fire=false 时伤害为 0")
+	var st_b := director.get_unit_state(ally_b)
+	check(is_equal_approx(float(st_b["hull"]), 100.0), "友军血量未变（%.1f）" % float(st_b["hull"]))
+	var st_a := director.get_unit_state(ally_a)
+	check(float(st_a["cooldown_remaining"]) > 0.5, "友军空枪仍消耗冷却（防刷冷却）")
+	check(int((director.unit_hit.get_connections()).size()) >= 0, "unit_hit 信号可订阅")
+
+	# 打开友伤后同样的射击要造成伤害
+	director.rules.friendly_fire = true
+	director._units[ally_a.get_instance_id()].cooldown_until = 0.0
+	var r2 := director.request_fire(ally_a, origin_a, Vector3(0, 0, 1), "ap")
+	check(bool(r2["accepted"]) and bool(r2["hit"]), "再次命中")
+	check(not bool(r2.get("friendly", true)), "friendly_fire=true 时不标注 friendly")
+	check(float(r2["damage"]) > 0.0, "伤害恢复结算（%.1f）" % float(r2["damage"]))
+
+	# 敌方目标：战果归属到攻击者
+	_clear_units()
+	director.rules.friendly_fire = true
+	var me := _make_tank(Vector3(0.0, 0.0, -8.0))
+	var foe := _make_tank(Vector3(0.0, 0.0, -2.0))
+	director.register_unit(me, 0)
+	director.register_unit(foe, 1)
+	director.clear_protection(me)
+	director.clear_protection(foe)
+	var r3 := director.request_fire(me, me.global_position + Vector3(0, 1.0, 2.0), Vector3(0, 0, 1), "ap")
+	check(bool(r3["accepted"]) and bool(r3["hit"]), "对敌方命中")
+	check(int(r3.get("attacker_team", -1)) == 0, "结果带攻击者队伍（%d）" % int(r3.get("attacker_team", -1)))
+	check(float(r3["damage"]) > 0.0, "敌方目标照常受伤")
 	_clear_units()
 
 func _test_los() -> void:

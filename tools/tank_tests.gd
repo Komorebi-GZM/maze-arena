@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _test_env()
 	await _test_adapter()
 	await _test_fairness_enforcement()
+	_test_baseline_consistency()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -618,3 +619,19 @@ func _test_fairness_enforcement() -> void:
 	check(slot.deployed_unit == null, "被拒后槽位仍为空")
 
 	await _teardown(arena)
+
+func _test_baseline_consistency() -> void:
+	suite("消除双份真相：TankSpec 默认值 vs 场地基线")
+	var spec := TankSpec.new()
+	var base := ChassisBaseline.new()
+	check(is_equal_approx(spec.max_speed, base.max_speed),
+		"max_speed 一致（%%.1f / %%.1f）" % [spec.max_speed, base.max_speed])
+	check(is_equal_approx(spec.accel, base.accel),
+		"accel 一致（%%.2f / %%.2f）" % [spec.accel, base.accel])
+	check(is_equal_approx(spec.turn_rate, base.turn_rate_static),
+		"turn_rate 一致（%%.1f / %%.1f）" % [spec.turn_rate, base.turn_rate_static])
+	check(is_equal_approx(spec.mass_t, base.mass),
+		"mass 一致（%%.1f / %%.1f）" % [spec.mass_t, base.mass])
+	check(spec.max_speed <= TankLimits.MAX_SPEED and base.turn_rate_fast <= spec.turn_rate,
+		"基线本身不违反裁判上限，且满速转向弱于原地转向")
+	check(spec.get("sensor_refresh_hz") == null, "未接线的 sensor_refresh_hz 已从参数表移除（不留死字段）")

@@ -54,7 +54,6 @@ const SCHEMA := 1
 @export var sensor_range := 60.0
 ## 前向扇形射线数（奇数，含正中一条）
 @export var sensor_rays := 9
-@export var sensor_refresh_hz := 20.0
 
 @export_group("外形（模型构建输入）")
 @export var hull_size := Vector3(2.4, 0.65, 2.6)
@@ -77,15 +76,6 @@ func violations() -> Array[String]:
 
 func is_legal() -> bool:
 	return violations().is_empty()
-
-## 裁判今天会采信的部分：主武器 ID 与自限最高速。
-## 其它字段（装甲厚度/伤害/穿深）目前只用于建模与后续装甲模型，裁判暂不读——
-## 这条边界写在 docs/tank-skeleton.md §4，避免有人以为改这里就能改伤害。
-func referee_loadout() -> Dictionary:
-	return {
-		"weapon": primary_weapon,
-		"self_max_speed": max_speed,
-	}
 
 ## 纯数据导出：Vector3 转成 [x,y,z]，保证 `JSON.stringify(to_dict())` 可用（RL/配置交换要用）。
 func to_dict() -> Dictionary:

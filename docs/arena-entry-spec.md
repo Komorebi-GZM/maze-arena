@@ -79,12 +79,17 @@ var combat := get_tree().get_first_node_in_group("combat_director")
 var r: Dictionary = combat.request_fire(self, muzzle_global_position, aim_direction, "ap")
 # r = {"accepted":bool, "reason":String, "hit":bool, "blocked":bool,
 #      "zone":"hull|turret|track", "zone_source":"declared|geometry",
-#      "angle_factor":float, "damage":float, "killed":bool}
+#      "angle_factor":float, "damage":float, "killed":bool,
+#      "attacker":Node3D, "attacker_team":int, "friendly":bool}
 ```
 
 拒绝原因：`not_registered` / `dead` / `spawn_protected` / `turret_destroyed` / `unknown_weapon` / `bad_direction` / `origin_off_unit` / `cooldown`。
 
-- 武器只能报 ID：`ap`（42 伤害，1.8 s）、`heat`（65，3.4 s）、`mg`（7，0.18 s）；冷却**全局共享**，换枪不能绕过射速。
+- 武器只能报 ID：`ap`（42 伤害，1.8 s）、`heat`（65，3.4 s）、`mg`（7，0.18 s）。
+  冷却按**每台车一个计时器**算：同一台车换武器不会重置冷却，所以不能靠切枪绕过射速；
+  不同车之间互不影响。
+- **友军伤害**：由 `CombatRules.friendly_fire` 控制（默认开）。关掉时同队互射伤害为 0，
+  但**仍然消耗冷却**——不给你"空枪骗冷却"的口子。命中结果里带 `friendly` 标记。
 - 炮口必须在自己车体包围盒外扩 0.6 m 内，否则拒绝。
 - 射线从炮口出发，最长 100 m；被墙挡住只算命中墙，不伤目标。
 
@@ -133,6 +138,7 @@ var combat_parts := {
 | 中心越出地图边界 | 判阵亡 |
 | 出生保护 3 s | 免伤 + 禁火 |
 | 自报伤害 / 自定射速 | 无效（只认裁判） |
+| 同队互射 | 受 `friendly_fire` 控制，关掉时 0 伤害但照扣冷却 |
 
 ### 7.5 可选回调
 

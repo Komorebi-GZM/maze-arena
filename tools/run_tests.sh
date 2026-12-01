@@ -5,6 +5,16 @@ set -uo pipefail
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 cd "$(dirname "$0")/.."
 
+# macOS 不自带 GNU timeout：有就用，没有就裸跑（会不会挂住靠 --quit-after 兜底）
+TIMEOUT_BIN=""
+for c in timeout gtimeout; do
+	if command -v "$c" >/dev/null 2>&1; then TIMEOUT_BIN="$c"; break; fi
+done
+run_godot() {
+	local secs="$1"; shift
+	if [ -n "$TIMEOUT_BIN" ]; then "$TIMEOUT_BIN" "$secs" "$GODOT" "$@"; else "$GODOT" "$@"; fi
+}
+
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 
 FAILED=0
@@ -12,7 +22,7 @@ run_suite() {
 	local scene="$1" label="$2"
 	local log rc checks failed
 	log=$(mktemp -t maze_arena_tests)
-	timeout 180 "$GODOT" --headless --path . --fixed-fps 60 --quit-after 40000 "$scene" >"$log" 2>&1
+	run_godot 180 --headless --path . --fixed-fps 60 --quit-after 40000 "$scene" >"$log" 2>&1
 	rc=$?
 	echo "----- $label -----"
 	grep -vE "Could not create directory|Error attempting to create data dir|Failed to open log file|ensure_user_data_dir|rotate_file|make_dir_recursive|dir_access\.cpp|os\.cpp:|logger\.cpp" "$log"

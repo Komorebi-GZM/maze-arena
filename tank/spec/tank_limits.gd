@@ -39,8 +39,6 @@ const MIN_SENSOR_RANGE := 20.0
 const MAX_SENSOR_RANGE := 80.0
 const MIN_SENSOR_RAYS := 3
 const MAX_SENSOR_RAYS := 17
-const MIN_REFRESH_HZ := 5.0
-const MAX_REFRESH_HZ := 60.0
 
 # —— 审计带（中位数比值）——
 const AUDIT_LOW := 0.65
@@ -106,8 +104,6 @@ static func violations(spec: TankSpec) -> Array[String]:
 		out.append("硬上限: 感知距离 %.0f 不在 %.0f–%.0f" % [spec.sensor_range, MIN_SENSOR_RANGE, MAX_SENSOR_RANGE])
 	if spec.sensor_rays < MIN_SENSOR_RAYS or spec.sensor_rays > MAX_SENSOR_RAYS:
 		out.append("硬上限: 射线数 %d 不在 %d–%d" % [spec.sensor_rays, MIN_SENSOR_RAYS, MAX_SENSOR_RAYS])
-	if spec.sensor_refresh_hz < MIN_REFRESH_HZ or spec.sensor_refresh_hz > MAX_REFRESH_HZ:
-		out.append("硬上限: 感知频率 %.0f Hz 不在 %.0f–%.0f" % [spec.sensor_refresh_hz, MIN_REFRESH_HZ, MAX_REFRESH_HZ])
 	if spec.reload_sec < 0.1 or spec.aim_time_sec < 0.1:
 		out.append("硬上限: 装填/瞄准时间必须 ≥ 0.1 s")
 	if spec.hull_hp <= 0.0:

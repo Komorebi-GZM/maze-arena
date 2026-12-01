@@ -13,7 +13,11 @@ extends Node
 const ARENA_SCENE := "res://arena/scene/main.tscn"
 ## 打印清单时加的前缀，方便从引擎日志里 grep 出来。
 const JSON_PREFIX := "ARENA_JSON "
-const BOOLEAN_FLAGS: Array[String] = ["help", "strict", "quiet"]
+## 合法键白名单：拼错必须能发现，不能被静默忽略（否则 seed 拼错就变成随机图）
+const KNOWN_KEYS: Array[String] = [
+	"seed", "size", "width", "height", "cell_size", "wall_height", "braid",
+	"base_size", "plaza_size", "units_per_team", "frames", "json", "strict", "quiet", "help",
+]
 
 const HELP := """
 场地交付入口（无头）
@@ -29,7 +33,7 @@ const HELP := """
   --units_per_team=INT 每队实例化的槽位数 1..3                  1
   --frames=INT        打印清单前等待的物理帧数                  2
   --json=PATH         把清单写入文件
-  --strict            有单位被拒绝部署时以退出码 1 结束
+  --strict            有任何单位被拒绝、或一台都没部署成功时退出码 1（CI 用）
   --quiet             不打印人读摘要，只输出 ARENA_JSON 行
   --help              显示本帮助
 
@@ -62,6 +66,19 @@ func _ready() -> void:
 		get_tree().quit(0)
 		return
 	var quiet := args.has("quiet")
+	var strict := args.has("strict")
+
+	# 拼错的参数必须吵出来：静默忽略会让 --seed 写错变成随机图，评测就无法复现
+	var unknown: Array[String] = []
+	for key in args.keys():
+		if not KNOWN_KEYS.has(str(key)):
+			unknown.append("--%s" % key)
+	if not unknown.is_empty():
+		printerr("未知参数（已忽略）: %s；合法参数见 --help" % ", ".join(PackedStringArray(unknown)))
+		if strict:
+			printerr("--strict 模式下不接受未知参数，退出")
+			get_tree().quit(2)
+			return
 
 	var arena: ArenaMain = load(ARENA_SCENE).instantiate() as ArenaMain
 	if arena == null:
@@ -109,7 +126,16 @@ func _ready() -> void:
 		if not quiet:
 			print("清单已写入 ", path)
 
-	if args.has("strict") and int((info["units"] as Dictionary)["rejected"]) > 0:
-		get_tree().quit(1)
-		return
+	if strict:
+		var units: Dictionary = info["units"]
+		var rejected := int(units["rejected"])
+		var deployed := int(units["deployed"])
+		if rejected > 0:
+			printerr("--strict: 有 %d 台被拒绝部署" % rejected)
+			get_tree().quit(1)
+			return
+		if deployed == 0:
+			printerr("--strict: 一台都没部署成功（槽位是空的？）")
+			get_tree().quit(1)
+			return
 	get_tree().quit(0)
