@@ -126,6 +126,36 @@ combat.get_unit_state(self)                                # {alive, hull, turre
 
 攻击方面对的是**同进程代码**：本层保证四队结果一致、可复现、可复盘，不构成沙箱。详见 [接入规范 §7](docs/arena-entry-spec.md)。
 
+## 坦克骨架（不是坦克实现）
+
+仓库**仍然不含任何成品坦克**。`tank/` 提供的是四队共用的骨架，把"可调的地方"明确切成两条互不干扰的算法缝：
+
+| 缝 | 位置 | 可调内容 |
+|---|---|---|
+| 模型构建 | `tank/build/tank_model_builder.gd` + `tank/spec/tank_layout.gd` | 车体怎么由盒子拼出来（尺寸/炮塔/履带/披挂/命中盒） |
+| 作战逻辑 | `tank/control/tank_agent.gd` 的 `_decide(obs)` | 看到什么、想干什么（感知→决策→动作） |
+
+公共信封：**观测是定长向量**（`16 + 射线数`），**动作是四元组**（`throttle/steer/turret/fire`）。
+所以换模型不影响打法，换打法不影响模型。
+
+公平契约 `TankLimits`（四队共用同一份数字）：
+
+| 规则 | 内容 |
+|---|---|
+| R1 | 每维分数 10–50（不许摆烂，也没有无限强项） |
+| R2 | 三维之和 ≤ 115（拉满一维必须砍另外两维） |
+| R3 交换律 | 某维 > 42 时，另外两维均值必须 ≤ 30（禁止六边形战士） |
+| R4 硬上限 | 速度 ≤ 14 m/s、炮塔 ≤ 60°/s、口径 30–122、质量 20–70 t、感知 20–80 m |
+| R5 包围盒 | 2.4–3.6 × 1.8–2.6 × 1.2–1.8，车底贴地 |
+
+默认车 ≈ 火力 27.8 / 机动 33.2 / 防护 36.0 = 97 分，是合规基线。
+`TankLimits.audit()` 另给组织者一份"同 role 中位数比值带"体检（`<0.65` / `>1.55`，样本 <4 不判）。
+
+强化学习已留好位置：`tank/rl/tank_env.gd` 提供 gym 语义的 `reset()/step()`，
+`tank_agent_adapter.gd` 同时提供 godot-rl 与 ml-agents 的方法名，**不把任何插件变成依赖**。
+
+详见 **[坦克参数骨架](docs/tank-skeleton.md)** 与 **[强化学习桥接](docs/rl-bridge.md)**。
+
 ## 自检
 
 ```bash
@@ -134,7 +164,7 @@ bash tools/launch.sh test        # 等价于 bash tools/run_tests.sh
 
 先 `--import` 注册 `class_name`，再 headless 跑三套断言，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
 
-覆盖内容（竞技场 132 项 + 对抗规则 45 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**。
+覆盖内容（竞技场 132 项 + 对抗规则 45 项 + 坦克骨架 143 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名**。
 
 ## 目录
 
@@ -144,8 +174,12 @@ arena/scene/    main.tscn  main.gd（装配与热重生成）
 arena/camera/   camera_rig.gd（斜俯视相机）
 arena/dev/      probe_walker.gd  grid_overlay.gd（仅人类调试）
 arena/slots/    spawn_slot.gd  deployment_validator.gd（外部单位接入与校验）
-tools/          tests.gd  tests.tscn  run_tests.sh
-docs/           arena-entry-spec.md（接入规范）  superpowers/（设计 spec 与实现计划）
+tank/spec/      tank_spec.gd  tank_layout.gd  tank_limits.gd（参数与公平契约）
+tank/build/     tank_model_builder.gd（模型构建缝）
+tank/control/   tank_agent.gd  tank_sensors.gd  tank_mover.gd  tank_control.gd（作战逻辑缝）
+tank/rl/        tank_env.gd  tank_agent_adapter.gd（gym / godot-rl / ml-agents）
+tools/          tests.gd  combat_tests.gd  tank_tests.gd  arena_cli.gd  launch.sh  run_tests.sh
+docs/           arena-entry-spec.md  arena-launch.md  tank-skeleton.md  rl-bridge.md  superpowers/
 ```
 
 ## 碰撞层
@@ -168,7 +202,8 @@ docs/           arena-entry-spec.md（接入规范）  superpowers/（设计 spe
 
 ## 已知限制
 
-- 没有任何坦克、武器、回合与计分逻辑（本阶段刻意不做）。
+- 没有任何成品坦克（骨架在 `tank/`，四队自己写算法）、没有回合与计分逻辑。
+- `tank/` 里的装甲/穿深/`damage` 字段**尚未接线**：伤害只认裁判的武器表，见 [骨架文档 §4](docs/tank-skeleton.md)。
 - 出生槽默认为空；接入方通过 `ArenaMain.slot_scenes` 注入。
 - 美术是"军事废土"取向；想更干净就把 `arena_materials.gd` 里的 `albedo_color` 提亮、`fog_density` 降到 0，想更旧就把沥青换成 gravel、墙脚加锈迹材质。
 - 场地只支持正方形地图（非方形会被归一）；`base_size` 强制奇数、`plaza_size` 自动对齐奇偶，否则四重对称会被破坏。
