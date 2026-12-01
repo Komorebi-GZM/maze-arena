@@ -1,0 +1,251 @@
+extends Node
+
+## 坦克参数骨架 headless 断言：公平契约、三维分数、交换律、审计带、纯数据往返、布局。
+## 这里不涉及任何场景节点——参数层必须先被证明是自洽的，再谈建模与决策。
+
+var _failures: Array[String] = []
+var _checks := 0
+
+func check(cond: bool, label: String) -> void:
+	_checks += 1
+	if cond:
+		print("  PASS  ", label)
+	else:
+		_failures.append(label)
+		print("  FAIL  ", label)
+
+func suite(title: String) -> void:
+	print("\n== ", title, " ==")
+
+func _ready() -> void:
+	_test_defaults()
+	_test_envelope_and_parts()
+	_test_hard_caps()
+	_test_budget()
+	_test_exchange()
+	_test_audit()
+	_test_plain_data()
+	_test_layout()
+
+	print("\n%d checks, %d failed" % [_checks, _failures.size()])
+	get_tree().quit(1 if _failures.size() > 0 else 0)
+
+# ---------------- helpers ----------------
+
+## 按"锚点反解"造一辆分数恰为 (tf, tm, tp)*100 的车，用来精确测试预算与交换律。
+func _tuned(tf: float, tm: float, tp: float) -> TankSpec:
+	var s := TankSpec.new()
+	s.caliber_mm = 30.0 + tf * 100.0
+	s.damage = 25.0 + tf * 425.0
+	var dps := 8.0 + tf * 212.0
+	s.reload_sec = maxf(s.damage / dps, WeaponTable.cooldown_of(s.primary_weapon))
+	s.aim_time_sec = 1.0 / (0.2 + tf * 2.4)
+	s.max_speed = 3.0 + tm * 19.0
+	s.accel = 2.0 + tm * 20.0
+	s.turn_rate = 15.0 + tm * 155.0
+	s.turret_rate = 10.0 + tm * 90.0
+	s.hull_hp = 50.0 + tp * 120.0
+	s.front_mm = 15.0 + tp * 195.0
+	s.side_mm = 10.0 + tp * 120.0
+	s.rear_mm = 8.0 + tp * 102.0
+	return s
+
+func _has_prefix(list: Array, prefix: String) -> bool:
+	for item in list:
+		if str(item).begins_with(prefix):
+			return true
+	return false
+
+# ---------------- 用例 ----------------
+
+func _test_defaults() -> void:
+	suite("默认参数合规")
+	var s := TankSpec.new()
+	var v := s.violations()
+	check(v.is_empty(), "默认 TankSpec 合规: %s" % str(v))
+	check(s.primary_weapon == "ap", "默认主武器在武器表内")
+	var sc := s.scores()
+	var total := TankLimits.total_of(sc)
+	check(total <= TankLimits.TOTAL_MAX + 0.05, "默认总分 %.1f ≤ %.0f" % [total, TankLimits.TOTAL_MAX])
+	check(total >= TankLimits.DIM_MIN * 3.0, "默认总分不是白给（%.1f）" % total)
+	for dim in TankLimits.DIMS:
+		var val := float(sc[dim])
+		check(val >= TankLimits.DIM_MIN - 0.05 and val <= TankLimits.DIM_MAX + 0.05,
+			"%s=%.1f 落在 [%.0f, %.0f]" % [dim, val, TankLimits.DIM_MIN, TankLimits.DIM_MAX])
+
+func _test_envelope_and_parts() -> void:
+	suite("包围盒与部位声明")
+	var s := TankSpec.new()
+	var layout := s.layout()
+	var env := layout.envelope
+	check(is_equal_approx(env.position.y, 0.0), "车底贴地 y=%.3f" % env.position.y)
+	check(env.size.x >= TankLimits.ENVELOPE_MIN.x - 0.001 and env.size.x <= TankLimits.ENVELOPE_MAX.x + 0.001,
+		"宽 %.2f 在 %.1f–%.1f" % [env.size.x, TankLimits.ENVELOPE_MIN.x, TankLimits.ENVELOPE_MAX.x])
+	check(env.size.y >= TankLimits.ENVELOPE_MIN.y - 0.001 and env.size.y <= TankLimits.ENVELOPE_MAX.y + 0.001,
+		"高 %.2f 在 %.1f–%.1f" % [env.size.y, TankLimits.ENVELOPE_MIN.y, TankLimits.ENVELOPE_MAX.y])
+	check(env.size.z >= TankLimits.ENVELOPE_MIN.z - 0.001 and env.size.z <= TankLimits.ENVELOPE_MAX.z + 0.001,
+		"长 %.2f 在 %.1f–%.1f" % [env.size.z, TankLimits.ENVELOPE_MIN.z, TankLimits.ENVELOPE_MAX.z])
+
+	var parts := layout.combat_parts()
+	check(parts.has("hull") and parts.has("turret") and parts.has("track"), "部位声明含 hull/turret/track")
+	var problems := HitZones.validate_parts(parts, env)
+	check(problems.is_empty(), "部位声明过裁判校验: %s" % str(problems))
+
+	# 命中点分类应当命中对应部位
+	var turret_box: AABB = parts["turret"]
+	var center := turret_box.get_center()
+	var fake := Node3D.new()
+	fake.set_meta("combat_parts", parts)
+	add_child(fake)
+	var zone := HitZones.classify(fake, center)
+	check(zone["zone"] == "turret", "炮塔中心命中判为 turret（实际 %s）" % zone["zone"])
+	var track_center: Vector3 = (parts["track"] as AABB).get_center()
+	check(HitZones.classify(fake, track_center)["zone"] == "track", "履带中心命中判为 track")
+	var hull_center: Vector3 = (parts["hull"] as AABB).get_center()
+	check(HitZones.classify(fake, hull_center)["zone"] == "hull", "车体中心命中判为 hull")
+	fake.free()
+
+	# 炮口必须在包围盒外（否则裁判会判 origin_off_unit 之外还算命中自己）
+	var muzzle := layout.muzzle_local()
+	check(not layout.hull.has_point(muzzle), "炮口在车体盒外（不会一开火就命中自己）")
+	check(muzzle.z > layout.hull.end.z, "炮口越过车头（z=%.2f > %.2f）" % [muzzle.z, layout.hull.end.z])
+
+func _test_hard_caps() -> void:
+	suite("硬上限（R4/R5）")
+	var fast := TankSpec.new()
+	fast.max_speed = 20.0
+	check(_has_prefix(fast.violations(), "硬上限: 最高速"), "超速 20 被拒: %s" % str(fast.violations()))
+
+	var quick := TankSpec.new()
+	quick.reload_sec = 0.5
+	check(_has_prefix(quick.violations(), "武器: 装填"), "装填快于武器表被拒（自定射速无效）")
+
+	var wrong_gun := TankSpec.new()
+	wrong_gun.primary_weapon = "railgun"
+	check(_has_prefix(wrong_gun.violations(), "武器: 主武器"), "武器表外的武器被拒")
+
+	var slow_turret := TankSpec.new()
+	slow_turret.turret_rate = 90.0
+	check(_has_prefix(slow_turret.violations(), "硬上限: 炮塔转速"), "炮塔转速 90 被拒")
+
+	var fat := TankSpec.new()
+	fat.hull_size = Vector3(2.4, 0.9, 2.6)
+	fat.turret_size = Vector3(1.5, 0.7, 1.6)
+	check(_has_prefix(fat.violations(), "包围盒: 高"), "总高 2.1 超 1.8 被拒")
+
+	var short := TankSpec.new()
+	short.hull_size = Vector3(1.2, 0.65, 2.0)
+	short.turret_size = Vector3(1.0, 0.55, 1.0)
+	short.track_width = 0.25
+	short.barrel_length = 0.3
+	check(_has_prefix(short.violations(), "包围盒: 宽"), "窄车体被拒（宽 < 1.8）")
+
+	var blind := TankSpec.new()
+	blind.sensor_range = 5.0
+	check(_has_prefix(blind.violations(), "硬上限: 感知距离"), "感知距离 5 被拒（太短等于瞎）")
+
+func _test_budget() -> void:
+	suite("预算（R1/R2）")
+	var maxed := _tuned(1.0, 1.0, 1.0)
+	var v := maxed.violations()
+	check(_has_prefix(v, "预算"), "三维拉满触发预算违规: %s" % str(v))
+
+	var glass := _tuned(0.45, 0.20, 0.20)
+	var gs := glass.scores()
+	check(int(glass.violations().size()) == 0, "一维强+两维弱可以合规: %s / %s" % [str(gs), str(glass.violations())])
+	check(float(gs["firepower"]) > 40.0, "火力 %.1f 确实拉高" % float(gs["firepower"]))
+	check(TankLimits.total_of(gs) < TankLimits.TOTAL_MAX, "总分 %.1f 未超预算" % TankLimits.total_of(gs))
+
+	var lazy := _tuned(0.02, 0.02, 0.02)
+	check(_has_prefix(lazy.violations(), "预算"), "三维都摆烂触发下限违规")
+
+func _test_exchange() -> void:
+	suite("交换律（R3）")
+	var heavy := _tuned(0.45, 0.34, 0.33)
+	var hs := heavy.scores()
+	check(float(hs["firepower"]) > TankLimits.EXCHANGE_HIGH,
+		"构造出超过高位线的火力 %.1f" % float(hs["firepower"]))
+	check(TankLimits.total_of(hs) <= TankLimits.TOTAL_MAX, "该配置总分 %.1f 本身没超预算" % TankLimits.total_of(hs))
+	check(_has_prefix(heavy.violations(), "交换律"), "六边形战士被交换律拦下: %s" % str(heavy.violations()))
+
+	var lopsided := _tuned(0.45, 0.20, 0.20)
+	check(not _has_prefix(lopsided.violations(), "交换律"), "偏科但另外两维够低 → 不触发交换律")
+
+func _test_audit() -> void:
+	suite("车队审计（中位数带）")
+	var strong: Array = []
+	for i in 3:
+		var s := _tuned(0.45, 0.45, 0.45)
+		s.id = "strong_%d" % i
+		strong.append(s)
+	var weak := _tuned(0.20, 0.20, 0.20)
+	weak.id = "weak"
+	var roster: Array = strong.duplicate()
+	roster.append(weak)
+
+	var flags := TankLimits.audit(roster)
+	check(flags.size() == 3, "掉队者三维各一条标记（实际 %d）" % flags.size())
+	var all_low := true
+	for f in flags:
+		if str((f as Dictionary)["id"]) != "weak" or str((f as Dictionary)["flag"]) != "低":
+			all_low = false
+	check(all_low, "标记全部指向 weak 且为「低」")
+	check(TankLimits.audit(strong).is_empty(), "样本 <4 不判（3 辆全部合规）")
+	check(TankLimits.audit([]).is_empty(), "空车队审计不炸")
+
+func _test_plain_data() -> void:
+	suite("纯数据往返")
+	var s := TankSpec.new()
+	s.id = "alpha"
+	s.hull_size = Vector3(2.5, 0.7, 2.7)
+	s.damage = 321.5
+	var d := s.to_dict()
+	check(d["hull_size"] is Array and (d["hull_size"] as Array).size() == 3, "Vector3 导出成 3 元数组")
+	var text := JSON.stringify(d)
+	var parsed = JSON.parse_string(text)
+	check(parsed is Dictionary, "参数可 JSON 序列化")
+
+	var back := TankSpec.new()
+	back.from_dict(parsed)
+	check(back.id == "alpha" and is_equal_approx(back.damage, 321.5), "标量往返一致")
+	check((back.hull_size as Vector3).is_equal_approx(s.hull_size), "Vector3 往返一致")
+	check(back.layout().envelope.size.is_equal_approx(s.layout().envelope.size), "往返后布局不变")
+
+	var clone := s.clone()
+	check(clone != s and clone.to_dict() == s.to_dict(), "clone 是独立副本")
+	check(clone.violations().size() == s.violations().size(), "clone 的合规结论一致")
+
+func _test_layout() -> void:
+	suite("模型构建数据层")
+	var s := TankSpec.new()
+	var a := TankLayout.compute(s)
+	var b := TankLayout.compute(s)
+	check(a.envelope.size.is_equal_approx(b.envelope.size), "同参数布局确定")
+	check(a.hull.size.is_equal_approx(b.hull.size) and a.turret.position.is_equal_approx(b.turret.position),
+		"各盒体逐项一致")
+
+	# 改外形参数必须真的改变布局（否则"模型构建"参数是死的）
+	var wide := s.clone()
+	wide.hull_size = Vector3(2.6, 0.65, 2.6)
+	var c := TankLayout.compute(wide)
+	check(c.envelope.size.x > a.envelope.size.x + 0.1, "加宽车体后包围盒变宽")
+
+	var long_gun := s.clone()
+	long_gun.barrel_length = 1.0
+	var d := TankLayout.compute(long_gun)
+	check(d.envelope.size.z > a.envelope.size.z + 0.05, "加长炮管后包围盒变长")
+	check(long_gun.is_legal(), "加长炮管后仍合规（长 3.1 未超 3.6）")
+
+	var too_long := s.clone()
+	too_long.hull_size = Vector3(2.4, 0.65, 2.9)
+	too_long.barrel_length = 1.5
+	check(_has_prefix(too_long.violations(), "包围盒: 长"), "炮管再加长会超 3.6 → 拒绝")
+
+	# 部件互不部分重叠：三块盒两两边界清晰
+	var parts := a.combat_parts()
+	var hull: AABB = parts["hull"]
+	var turret: AABB = parts["turret"]
+	var track: AABB = parts["track"]
+	check(hull.end.y <= turret.position.y + 0.0001, "车体顶 ≤ 炮塔底（不重叠）")
+	check(track.end.y <= hull.position.y + 0.0001, "履带顶 ≤ 车体底（不重叠）")
+	check(turret.end.y <= a.envelope.end.y + 0.0001, "炮塔在包围盒内")
