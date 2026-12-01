@@ -29,5 +29,13 @@ func deploy() -> Node3D:
 		remove_child(instance)
 		instance.free()
 		return null
+	var director := get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	if director != null:
+		var reg: Dictionary = director.register_unit(instance, team_index)
+		if not reg.get("ok", false):
+			printerr("SpawnSlot(team %d) 拒绝部署（对抗规则校验）: %s" % [team_index, str(reg.get("reason", ""))])
+			remove_child(instance)
+			instance.free()
+			return null
 	print("SpawnSlot(team %d): 已部署 %s（尺寸 %s）" % [team_index, instance.name, str(result["size"])])
 	return instance

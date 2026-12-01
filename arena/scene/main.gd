@@ -15,6 +15,7 @@ var overlay: GridOverlay
 var walker: ProbeWalker
 var slots: Array[SpawnSlot] = []
 var materials: ArenaMaterials
+var combat: CombatDirector
 var rng_seed: int = 0
 
 func _ready() -> void:
@@ -22,6 +23,9 @@ func _ready() -> void:
 		config = MazeConfig.new()
 	_setup_environment()
 	materials = ArenaMaterials.build()
+	combat = CombatDirector.new()
+	combat.name = "Combat"
+	add_child(combat)
 	builder = MazeBuilder.new()
 	builder.name = "Maze"
 	add_child(builder)
@@ -44,6 +48,7 @@ func regenerate(seed_value: int) -> void:
 	grid = MazeGenerator.generate(config, rng_seed)
 	builder.build(grid, config, materials)
 	overlay.build(grid, config)
+	combat.configure(grid, config)
 	_place_slots()
 	walker.global_position = MazeBuilder.cell_to_world(grid.spawn_cells[0], config) + Vector3(0.0, 1.2, 0.0)
 	walker.velocity = Vector3.ZERO

@@ -68,7 +68,82 @@
 | `零体积` / `奇异` | 包围盒没有体积，或根节点 scale 含 0 | 修形状尺寸/缩放 |
 | `场景树` | 在树外调用校验（只影响工具脚本，正常部署不会出现） | 先入树再校验 |
 
-## 7. 支持的碰撞形状
+## 7. 对抗规则接入（命中与伤害由场地裁判）
+
+伤害**只能**由场地裁判结算。坦克不允许自行扣血、自报伤害或伪造命中。
+
+### 7.1 开火
+
+```gdscript
+var combat := get_tree().get_first_node_in_group("combat_director")
+var r: Dictionary = combat.request_fire(self, muzzle_global_position, aim_direction, "ap")
+# r = {"accepted":bool, "reason":String, "hit":bool, "blocked":bool,
+#      "zone":"hull|turret|track", "zone_source":"declared|geometry",
+#      "angle_factor":float, "damage":float, "killed":bool}
+```
+
+拒绝原因：`not_registered` / `dead` / `spawn_protected` / `turret_destroyed` / `unknown_weapon` / `bad_direction` / `origin_off_unit` / `cooldown`。
+
+- 武器只能报 ID：`ap`（42 伤害，1.8 s）、`heat`（65，3.4 s）、`mg`（7，0.18 s）；冷却**全局共享**，换枪不能绕过射速。
+- 炮口必须在自己车体包围盒外扩 0.6 m 内，否则拒绝。
+- 射线从炮口出发，最长 100 m；被墙挡住只算命中墙，不伤目标。
+
+### 7.2 状态查询
+
+```gdscript
+var s := combat.get_unit_state(self)
+# {"alive","hull","turret","track","team","spawn_protected","cooldown_remaining","violations"}
+```
+
+### 7.3 部件声明（推荐）
+
+在坦克根节点声明三个**本地坐标 AABB**，裁判用它判定命中部位：
+
+```gdscript
+var combat_parts := {
+	"hull":   AABB(Vector3(-1.3, 0.0, -1.8), Vector3(2.6, 1.2, 3.6)),
+	"turret": AABB(Vector3(-0.7, 1.2, -0.7), Vector3(1.4, 0.45, 1.4)),
+	"track":  AABB(Vector3(-1.3, 0.0, -1.8), Vector3(0.5, 0.5, 3.6)),
+}
+```
+
+也可以用 `set_meta("combat_parts", ...)` 注入。规则：
+
+- 必须含 `hull`（唯一下场条件）。
+- 每个盒要有体积、在整体包围盒内（±5 cm）。
+- 两两之间只允许**完全包含**或**不相交**；部分重叠会被拒绝部署。
+- 判定优先级 `turret → track → hull`。
+- 不声明则退回几何启发（`y_norm > 0.62` 炮塔、底部外侧履带、其余车体），并在事件里标 `zone_source = "geometry"`。
+
+| 部位 | HP | 系数 | 归零后果 |
+|---|---|---|---|
+| 车体 | 100 | ×1.0 | 阵亡（裁判帧末销毁节点） |
+| 炮塔 | 55 | ×0.6 | 不能开火 |
+| 履带 | 70 | ×0.85 | 最高速 ×0.35、转向 ×0.6 |
+
+伤害 = 武器伤害 × 入射角因子（`lerp(0.55, 1.0, |dot(射线, 法线)|)`）× 部位系数。
+
+### 7.4 场地硬限制（裁判强制执行）
+
+| 限制 | 处理 |
+|---|---|
+| 速度 > 14 m/s | 钳制 + 记违规 |
+| 车底 y > 1.2 | 压回地面 + 记违规 |
+| 单帧位移 > 1.5 m | 回退位置 + 记违规 |
+| 中心越出地图边界 | 判阵亡 |
+| 出生保护 3 s | 免伤 + 禁火 |
+| 自报伤害 / 自定射速 | 无效（只认裁判） |
+
+### 7.5 可选回调
+
+实现即被调用（不需要返回值）：
+
+```gdscript
+func on_combat_event(event: Dictionary) -> void:
+	# event.type: "hit" | "destroyed"
+```
+
+## 8. 支持的碰撞形状
 
 `BoxShape3D`、`SphereShape3D`、`CapsuleShape3D`、`CylinderShape3D`、`ConvexPolygonShape3D`。
 其他形状（如 `ConcavePolygonShape3D`、`WorldBoundaryShape3D`）判为**无法判定**，直接拒绝——请改成上面支持的形状。

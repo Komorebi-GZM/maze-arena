@@ -1,26 +1,33 @@
 #!/usr/bin/env bash
-# 一键跑 headless 自检：先 import（注册 class_name），再运行测试场景。
-# 成功条件：Godot 退出码 0 且 无 SCRIPT ERROR 且 无对象泄漏 且 断言数 > 0 且 0 failed。
+# 一键跑 headless 自检：先 import（注册 class_name），再依次运行竞技场与对抗规则两套断言。
+# 成功条件：两套都退出码 0、无 SCRIPT ERROR/对象泄漏、断言数 > 0、0 failed。
 set -uo pipefail
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 cd "$(dirname "$0")/.."
 
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 
-LOG=$(mktemp -t maze_arena_tests)
-trap 'rm -f "$LOG"' EXIT
+FAILED=0
+run_suite() {
+	local scene="$1" label="$2"
+	local log rc checks failed
+	log=$(mktemp -t maze_arena_tests)
+	timeout 180 "$GODOT" --headless --path . --fixed-fps 60 --quit-after 40000 "$scene" >"$log" 2>&1
+	rc=$?
+	echo "----- $label -----"
+	grep -vE "Could not create directory|Error attempting to create data dir|Failed to open log file|ensure_user_data_dir|rotate_file|make_dir_recursive|dir_access\.cpp|os\.cpp:|logger\.cpp" "$log"
+	if [ "$rc" -ne 0 ]; then echo "FAIL($label): godot 退出码 $rc（124=超时/挂起）"; FAILED=1; fi
+	if grep -q "SCRIPT ERROR" "$log"; then echo "FAIL($label): 存在 SCRIPT ERROR"; FAILED=1; fi
+	if grep -q "ObjectDB instances leaked" "$log"; then echo "FAIL($label): 存在对象泄漏"; FAILED=1; fi
+	checks=$(grep -oE "^[0-9]+ checks" "$log" | tail -1 | cut -d' ' -f1)
+	failed=$(grep -oE "[0-9]+ failed" "$log" | tail -1 | cut -d' ' -f1)
+	if [ -z "${checks:-}" ] || [ "$checks" -le 0 ] 2>/dev/null; then echo "FAIL($label): 没有任何断言执行"; FAILED=1; fi
+	if [ "${failed:-1}" != "0" ]; then echo "FAIL($label): $failed 项断言失败"; FAILED=1; fi
+	rm -f "$log"
+}
 
-timeout 120 "$GODOT" --headless --path . --quit-after 1200 res://tools/tests.tscn >"$LOG" 2>&1
-RC=$?
+run_suite "res://tools/tests.tscn" "竞技场"
+run_suite "res://tools/combat_tests.tscn" "对抗规则"
 
-grep -vE "Could not create directory|Error attempting to create data dir|Failed to open log file|ensure_user_data_dir|rotate_file|make_dir_recursive|dir_access\.cpp|os\.cpp:|logger\.cpp" "$LOG"
-
-[ "$RC" -eq 0 ] || { echo "FAIL: godot 退出码 $RC（124 = 超时/挂起）"; exit 1; }
-grep -q "SCRIPT ERROR" "$LOG" && { echo "FAIL: 输出中存在 SCRIPT ERROR"; exit 1; }
-grep -q "ObjectDB instances leaked" "$LOG" && { echo "FAIL: 存在对象泄漏"; exit 1; }
-
-CHECKS=$(grep -oE "^[0-9]+ checks" "$LOG" | tail -1 | cut -d' ' -f1)
-FAILED=$(grep -oE "[0-9]+ failed" "$LOG" | tail -1 | cut -d' ' -f1)
-[ -n "${CHECKS:-}" ] && [ "$CHECKS" -gt 0 ] || { echo "FAIL: 没有任何断言执行"; exit 1; }
-[ "${FAILED:-1}" = "0" ] || { echo "FAIL: $FAILED 项断言失败"; exit 1; }
-echo "OK: $CHECKS checks, 0 failed"
+[ "$FAILED" -eq 0 ] && echo "OK: 两套断言全部通过" || echo "FAILED"
+exit "$FAILED"
