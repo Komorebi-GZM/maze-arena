@@ -1,8 +1,8 @@
 class_name MazeBuilder
 extends Node3D
 
-const WALL_COLOR := Color(0.72, 0.72, 0.75)
-const FLOOR_COLOR := Color(0.16, 0.17, 0.19)
+const WALL_COLOR := Color(0.62, 0.63, 0.67)
+const FLOOR_COLOR := Color(0.45, 0.46, 0.48)
 const TEAM_COLORS: Array[Color] = [
 	Color(0.82, 0.25, 0.25),
 	Color(0.25, 0.45, 0.85),

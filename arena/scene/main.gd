@@ -67,10 +67,21 @@ func _place_slots() -> void:
 func _setup_environment() -> void:
 	var light := DirectionalLight3D.new()
 	light.name = "Sun"
-	light.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
-	light.light_energy = 1.1
+	light.rotation_degrees = Vector3(-40.0, -35.0, 0.0)
+	light.light_energy = 1.25
 	light.shadow_enabled = true
+	light.directional_shadow_max_distance = 500.0
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	add_child(light)
+
+	# 补光：不投影，只把被墙阴影压黑的通道提亮（三点光的 fill）。
+	var fill := DirectionalLight3D.new()
+	fill.name = "Fill"
+	fill.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
+	fill.light_energy = 0.45
+	fill.light_color = Color(0.78, 0.84, 1.0)
+	fill.shadow_enabled = false
+	add_child(fill)
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -79,7 +90,7 @@ func _setup_environment() -> void:
 	env.background_color = Color(0.09, 0.10, 0.12)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.45, 0.47, 0.50)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.5
 	world_env.environment = env
 	add_child(world_env)
 

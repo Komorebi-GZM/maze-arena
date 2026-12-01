@@ -1,7 +1,7 @@
 class_name CameraRig
 extends Node3D
 
-@export var pitch_deg := -55.0
+@export var pitch_deg := -58.0
 @export var yaw_deg := 45.0
 @export var distance := 120.0
 @export var fov := 35.0
@@ -30,9 +30,40 @@ func fit_to(bounds: AABB) -> void:
 	_bounds = bounds
 	target = bounds.position + Vector3(bounds.size.x * 0.5, 0.0, bounds.size.z * 0.5)
 	var span := maxf(bounds.size.x, bounds.size.z)
-	fit_distance = span / (2.0 * tan(deg_to_rad(fov * 0.5))) * 1.25
+	fit_distance = span / (2.0 * tan(deg_to_rad(fov * 0.5))) * 1.2
 	distance = fit_distance
 	_apply()
+	if camera == null or not is_inside_tree():
+		return
+	var view := get_viewport()
+	if view == null:
+		return
+	var screen := view.get_visible_rect().size
+	if screen.x <= 0.0 or screen.y <= 0.0:
+		return
+	# 迭代：把包围盒 8 个角投影到屏幕，按最大越界比例放大距离，直到全部落在 88% 画面内。
+	for i in 10:
+		_apply()
+		var worst := 0.0
+		for corner in _bounds_corners():
+			var p := camera.unproject_position(corner)
+			worst = maxf(worst, maxf(absf(p.x / screen.x * 2.0 - 1.0), absf(p.y / screen.y * 2.0 - 1.0)))
+		var factor := worst / 0.88
+		if absf(factor - 1.0) < 0.005:
+			break
+		distance *= clampf(factor, 0.5, 2.0)
+	fit_distance = distance
+	_apply()
+
+func _bounds_corners() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for i in 8:
+		out.append(_bounds.position + Vector3(
+			_bounds.size.x if (i & 1) != 0 else 0.0,
+			_bounds.size.y if (i & 2) != 0 else 0.0,
+			_bounds.size.z if (i & 4) != 0 else 0.0
+		))
+	return out
 
 func set_target(point: Vector3) -> void:
 	target = point

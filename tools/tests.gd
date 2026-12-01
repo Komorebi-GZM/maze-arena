@@ -20,9 +20,12 @@ func _ready() -> void:
 	test_generator()
 	test_layout()
 	test_builder()
+	test_decoupling()
+	test_acceptance()
 	test_validator()
 	test_deploy()
 	await test_main_scene_setup()
+	await test_camera_frame()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -256,3 +259,66 @@ func test_deploy() -> void:
 	check(deployed != null and deployed.get_parent() == slot, "合法场景部署到槽位")
 	slot.entry_scene = null
 	slot.queue_free()
+
+func test_decoupling() -> void:
+	suite("解耦")
+	var bad: Array[String] = []
+	_scan_dir("res://arena", bad)
+	check(bad.is_empty(), "arena/ 无外部模块路径引用: %s" % str(bad))
+
+func _scan_dir(path: String, bad: Array[String]) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+		var full := path.path_join(entry)
+		if dir.current_is_dir():
+			if entry == "tank" or entry == "teams":
+				bad.append(full)
+			_scan_dir(full, bad)
+		elif entry.ends_with(".gd") or entry.ends_with(".tscn"):
+			var text := FileAccess.get_file_as_string(full)
+			for needle in ["res://tank", "res://teams"]:
+				if text.contains(needle):
+					bad.append("%s: %s" % [full, needle])
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+func test_acceptance() -> void:
+	suite("端到端验收")
+	var cfg := MazeConfig.new().normalized()
+	var g := MazeGenerator.generate(cfg, 2026)
+	check(g.spawn_cells.size() == 12, "12 个出生点")
+	check(_all_reachable(g), "整图连通")
+	var b := MazeBuilder.new()
+	add_child(b)
+	b.build(g, cfg)
+	check(b.wall_collider_count() == g.wall_cells().size(), "碰撞体与墙格一一对应")
+	check(b.wall_collider_count() <= 400, "碰撞体 %d <= 400" % b.wall_collider_count())
+	b.queue_free()
+
+func test_camera_frame() -> void:
+	suite("相机取景")
+	var m = load("res://arena/scene/main.tscn").instantiate()
+	add_child(m)
+	await get_tree().process_frame
+	var cam: Camera3D = m.camera_rig.camera
+	var screen := get_viewport().get_visible_rect().size
+	var cfg := MazeConfig.new().normalized()
+	var span := float(maxi(m.grid.width, m.grid.height)) * cfg.cell_size
+	var worst := 0.0
+	for i in 8:
+		var corner := Vector3(
+			-span * 0.5 if (i & 1) == 0 else span * 0.5,
+			0.0 if (i & 2) == 0 else cfg.wall_height,
+			-span * 0.5 if (i & 4) == 0 else span * 0.5
+		)
+		var p := cam.unproject_position(corner)
+		worst = maxf(worst, maxf(absf(p.x / screen.x * 2.0 - 1.0), absf(p.y / screen.y * 2.0 - 1.0)))
+	check(worst <= 0.95, "整图 8 角都在画面 95%% 内 (worst=%.2f)" % worst)
+	m.queue_free()
