@@ -20,6 +20,8 @@ func _ready() -> void:
 	test_generator()
 	test_layout()
 	test_builder()
+	test_validator()
+	test_deploy()
 	await test_main_scene_setup()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
@@ -167,8 +169,90 @@ func test_main_scene_setup() -> void:
 	check(m.builder != null and m.builder.get_child_count() > 0, "构建器已产出节点")
 	check(m.camera_rig != null and m.camera_rig.camera != null, "相机已就位")
 	check(m.overlay != null and not m.overlay.visible, "网格叠层默认隐藏")
+	check(m.slots.size() == 12, "12 个出生槽已就位")
 	var expect := MazeGenerator.generate(MazeConfig.new().normalized(), 999).hash()
 	m.regenerate(999)
 	check(m.rng_seed == 999, "regenerate 采用指定种子")
 	check(m.grid.hash() == expect, "重生成结果与生成器一致")
 	m.queue_free()
+
+func _make_payload(size: Vector3, layer: int, mask: int, y_offset: float) -> Node3D:
+	var body := CharacterBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = mask
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	cs.position.y = size.y * 0.5 + y_offset
+	body.add_child(cs)
+	cs.owner = body   # PackedScene.pack 依赖 owner 关系，否则子节点不会被打包
+	return body
+
+func test_validator() -> void:
+	suite("DeploymentValidator")
+	var valid := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	add_child(valid)
+	var r0 := DeploymentValidator.validate(valid)
+	check(r0.ok, "合法样例通过: %s" % str(r0.reasons))
+
+	var long_payload := _make_payload(Vector3(2.6, 1.8, 4.5), 2, 3, 0.0)
+	add_child(long_payload)
+	var r1 := DeploymentValidator.validate(long_payload)
+	check(not r1.ok and "长度" in str(r1.reasons), "超长被拒且原因含长度")
+
+	var wide := _make_payload(Vector3(3.0, 1.8, 3.0), 2, 3, 0.0)
+	add_child(wide)
+	var r2 := DeploymentValidator.validate(wide)
+	check(not r2.ok and "宽度" in str(r2.reasons), "超宽被拒且原因含宽度")
+
+	var lifted := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.3)
+	add_child(lifted)
+	var r3 := DeploymentValidator.validate(lifted)
+	check(not r3.ok and "原点" in str(r3.reasons), "离地被拒且原因含原点")
+
+	var bad_layer := _make_payload(Vector3(2.6, 1.8, 3.6), 0, 0, 0.0)
+	add_child(bad_layer)
+	var r4 := DeploymentValidator.validate(bad_layer)
+	check(not r4.ok and "碰撞层" in str(r4.reasons), "层缺失被拒且原因含碰撞层")
+
+	var bare := Node3D.new()
+	add_child(bare)
+	var r5 := DeploymentValidator.validate(bare)
+	check(not r5.ok and "碰撞形状" in str(r5.reasons) and "根节点" in str(r5.reasons), "无碰撞形状/错误根节点被拒")
+
+	var static_body := StaticBody3D.new()
+	add_child(static_body)
+	var r6 := DeploymentValidator.validate(static_body)
+	check(not r6.ok and "根节点" in str(r6.reasons), "错误根节点被拒")
+
+	var big := CharacterBody3D.new()
+	big.collision_layer = 2
+	big.collision_mask = 3
+	for i in 2000:
+		var n := Node3D.new()
+		n.position = Vector3(i % 7, i % 5, i % 11)
+		big.add_child(n)
+	add_child(big)
+	var t0 := Time.get_ticks_msec()
+	var r7 := DeploymentValidator.validate(big)
+	var elapsed := Time.get_ticks_msec() - t0
+	check(elapsed < 1000, "2000 节点校验耗时 %d ms < 1000" % elapsed)
+	check(not r7.ok and "碰撞形状" in str(r7.reasons), "无形状的大场景同样被拒")
+
+func test_deploy() -> void:
+	suite("SpawnSlot.deploy")
+	var slot := SpawnSlot.new()
+	slot.team_index = 0
+	add_child(slot)
+	check(slot.deploy() == null, "未注入场景时返回 null")
+	var packed := PackedScene.new()
+	var root := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	root.name = "Payload"
+	packed.pack(root)
+	root.free()
+	slot.entry_scene = packed
+	var deployed := slot.deploy()
+	check(deployed != null and deployed.get_parent() == slot, "合法场景部署到槽位")
+	slot.entry_scene = null
+	slot.queue_free()

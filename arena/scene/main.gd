@@ -8,7 +8,7 @@ var builder: MazeBuilder
 var camera_rig: CameraRig
 var overlay: GridOverlay
 var walker: ProbeWalker
-var slots: Array[Node3D] = []
+var slots: Array[SpawnSlot] = []
 var rng_seed: int = 0
 
 func _ready() -> void:
@@ -52,6 +52,17 @@ func _place_slots() -> void:
 		if is_instance_valid(slot):
 			slot.queue_free()
 	slots.clear()
+	var transforms := MazeBuilder.spawn_transforms(grid, config)
+	var per := clampi(config.normalized().units_per_team, 0, 3)
+	for i in transforms.size():
+		var slot := SpawnSlot.new()
+		slot.name = "SpawnSlot%02d" % i
+		slot.team_index = i / MazeGenerator.SLOTS_PER_TEAM
+		slot.transform = transforms[i]
+		add_child(slot)
+		slots.append(slot)
+		if i % MazeGenerator.SLOTS_PER_TEAM < per:
+			slot.deploy()
 
 func _setup_environment() -> void:
 	var light := DirectionalLight3D.new()
