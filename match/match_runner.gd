@@ -55,6 +55,9 @@ func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
 	director = arena.get_node_or_null("Combat") as CombatDirector
 	if director == null:
 		director = get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	if director != null and director.objective != null:
+		# 配置里的占点时长必须真的生效（否则 rules.capture_sec 就是个摆设）
+		director.objective.capture_sec = config.capture_sec
 	if director != null:
 		director.unit_hit.connect(_on_hit)
 		director.unit_destroyed.connect(_on_destroyed)

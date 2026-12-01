@@ -23,6 +23,7 @@ func _ready() -> void:
 	await _test_run_and_score()
 	await _test_rounds()
 	await _test_objective_integration()
+	await _test_capture_scores_end_to_end()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
@@ -331,6 +332,43 @@ func _test_objective_integration() -> void:
 		var st: Dictionary = enemy.call("objective_state")
 		check(int(st.get("owner_team", -9)) == 1, "车辆观测读到「我方已持有」（owner=1）")
 		check(bool(st.get("inside", false)), "该车仍在圈内")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+func _garrison_scene() -> PackedScene:
+	var unit = load("res://tools/fixtures/garrison.gd").new()
+	unit.name = "Garrison"
+	var scene := PackedScene.new()
+	scene.pack(unit)
+	unit.free()
+	return scene
+
+func _test_capture_scores_end_to_end() -> void:
+	suite("端到端：占点 → 计分 → 分出胜负")
+	var garrison := _garrison_scene()
+	var idle := _packed_tank()
+	var cfg := _config([garrison, idle, idle, idle], 5.0, 15)
+	cfg.capture_sec = 1.0
+	cfg.round_sec = 4.0
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+	check(is_equal_approx(arena.objective.capture_sec, 1.0), "配置里的 capture_sec 生效（%.2f）" % arena.objective.capture_sec)
+
+	var result := await runner.run()
+	var rows: Array = result["teams"]
+	var alpha: Dictionary = rows[0]
+	check(float(alpha["score"]) > 1.0, "占点方拿到了分（%.1f）" % float(alpha["score"]))
+	check(int(alpha["round_wins"]) == 1, "赢下该回合")
+	check(int(result["winner_team"]) == 0, "比赛判给占点方")
+	for i in range(1, 4):
+		check(float((rows[i] as Dictionary)["score"]) == 0.0,
+			"%s 没占点所以 0 分" % str((rows[i] as Dictionary)["name"]))
+	check(int((result["events"] as Dictionary)["objective_changes"]) >= 1, "归属变化被记录")
 
 	arena.queue_free()
 	await get_tree().process_frame

@@ -34,6 +34,13 @@ else
 	echo "FAIL: 示例配置自查未通过"; FAIL=1
 fi
 
+step "夺点端到端（能动的车占点 → 得分 → 判胜）"
+if bash tools/launch.sh match --config=tools/fixtures/capture_demo.json --quiet 2>/dev/null | grep -q '"winner_team":0'; then
+	echo "OK: 占点方被判胜"
+else
+	echo "FAIL: 夺点端到端未通过"; FAIL=1
+fi
+
 step "冒烟对局"
 if bash tools/launch.sh match --config=teams/example/match.json --quiet 2>/dev/null | grep -q '"schema":1'; then
 	echo "OK: 冒烟对局跑通"
