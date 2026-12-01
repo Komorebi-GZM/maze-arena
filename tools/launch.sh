@@ -8,6 +8,7 @@
 #   bash tools/launch.sh bridge --port=11008 # 起训练桥（给 Python 侧连）
 #   bash tools/launch.sh policy --policy=teams/alpha/policy.json   # 校验训练权重
 #   bash tools/launch.sh test                # 全部 headless 断言
+#   bash tools/launch.sh standings --dir=results/x --out=results/x/s  # 汇总排名
 #
 # 可用环境变量：
 #   GODOT=/path/to/Godot   # 覆盖引擎可执行文件
@@ -57,6 +58,10 @@ case "$MODE" in
 	policy)
 		ensure_import
 		exec "$GODOT" --headless --path . res://tools/check_policy.tscn -- "$@"
+		;;
+	standings|rank)
+		ensure_import
+		exec "$GODOT" --headless --path . res://tools/standings.tscn -- "$@"
 		;;
 	bridge)
 		ensure_import
