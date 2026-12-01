@@ -52,9 +52,12 @@ static func compute(spec: TankSpec) -> TankLayout:
 
 	var bl: float = clampf(spec.barrel_length, 0.2, 2.0)
 	var br: float = clampf(spec.barrel_radius, 0.03, 0.2)
+	# 炮管根部要**扎进炮塔身**（塔身内收到 0.90，前端在 0.45*sd），
+	# 否则从 0.5*sd 起会露出一段空隙，看着像炮管浮在塔外。末端位置不变，包围盒不变。
+	var barrel_z0 := sd * 0.44
 	l.barrel = AABB(
-		Vector3(-br, hull_top + sh * 0.35, sd * 0.5),
-		Vector3(br * 2.0, br * 2.0, bl)
+		Vector3(-br, hull_top + sh * 0.52, barrel_z0),
+		Vector3(br * 2.0, br * 2.0, sd * 0.5 - barrel_z0 + bl)
 	)
 
 	l.track_left = AABB(Vector3(-w * 0.5, 0.0, -d * 0.5), Vector3(tw, th, d))

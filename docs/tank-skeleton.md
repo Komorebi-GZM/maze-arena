@@ -12,6 +12,12 @@ tank/
   rl/       tank_env.gd    tank_agent_adapter.gd               ← 强化学习适配
 ```
 
+![骨架装配](screenshot-tank-skeleton.png)
+
+> 上图是 `TankModelBuilder` 用两个不同 `TankSpec` 装配出来的默认车（`tools/capture_tank.tscn` 自己渲染）。
+> 这是**骨架**：四队各自会写出自己的车，这里只证明"参数 → 布局 → 节点树"这条路是通的，
+> 而且**装饰几何全部落在布局盒内**（否则部署包围盒会变大，断言会红）。
+
 ## 1. 两条缝，各管一件事
 
 | 缝 | 文件 | 你改什么 | 不影响什么 |

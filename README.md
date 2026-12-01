@@ -133,6 +133,10 @@ combat.get_unit_state(self)                                # {alive, hull, turre
 | 缝 | 位置 | 可调内容 |
 |---|---|---|
 | 模型构建 | `tank/build/tank_model_builder.gd` + `tank/spec/tank_layout.gd` | 车体怎么由盒子拼出来（尺寸/炮塔/履带/披挂/命中盒） |
+
+| 骨架默认装配（两个不同 spec） |
+|---|
+| ![tank skeleton](docs/screenshot-tank-skeleton.png) |
 | 作战逻辑 | `tank/control/tank_agent.gd` 的 `_decide(obs)` | 看到什么、想干什么（感知→决策→动作） |
 
 公共信封：**观测是定长向量**（`16 + 射线数`），**动作是四元组**（`throttle/steer/turret/fire`）。
