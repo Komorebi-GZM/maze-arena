@@ -23,15 +23,21 @@
 
 实测：`video_mem ≈ 230 MB`（2K 贴图已开 VRAM 压缩 + 4096 阴影图）。键控点：`sun.light_energy` / `env.fog_density` / `env.adjustment_contrast` / `ArenaMaterials.uv1_scale`。
 
-## 运行
+## 启动入口
+
+官方入口是仓库根目录的 **`res://main.tscn`**（转发到 `res://arena/scene/main.tscn`），已写入 `project.godot` 的 `run/main_scene`。
 
 ```bash
-# 用编辑器打开
+# 1) 直接启动（等价于编辑器 F5）
 /Applications/Godot.app/Contents/MacOS/Godot --path .
 
-# 或者直接运行主场景
-/Applications/Godot.app/Contents/MacOS/Godot --path . res://arena/scene/main.tscn
+# 2) 显式指定入口
+/Applications/Godot.app/Contents/MacOS/Godot --path . res://main.tscn
+
+# 3) 编辑器：用 Godot 打开本目录，按 F5
 ```
+
+启动成功会打印一行 `arena seed=<种子> open=<通路格数> walls=<墙块数>`。
 
 ## 操作
 
@@ -65,6 +71,33 @@
 ```
 
 用 Godot 自身渲染并保存视口，不依赖系统录屏权限。
+
+## 物理验证记录（验证完已删除坦克）
+
+为了确认场地物理契约可用，曾用一台**临时**的常规运动学坦克（长 3.6 / 宽 2.6 / 高 1.8，层 2 / 掩码 1|2，原点贴地，+Z 车头）通过 `slot_scenes` 注入四队出生位，跑 24 项物理断言，全部通过：
+
+| 验证项 | 结果 |
+|---|---|
+| 接入规范校验、碰撞层、掩码 | 通过 |
+| 静止贴地不沉陷 | `y = 0.000` |
+| 加速 / 松油门滑行停止 | 0.75 s 达 10.5 m/s；松油门后 0.00 m/s |
+| 通道内最高速 | 18.0 / 18.0 m/s |
+| 转向 | 0.5 s 满舵 38°（起始 7.0 m/s） |
+| 撞墙不穿透 / 不隧穿 | 违规帧 0；车头余量 0.00 m；单帧位移 0.07 m |
+| 5 单位通道通行 | 前进 25.7 m，全程未穿出通道 |
+| 车车碰撞 | 间距 3.59 m（未穿透）、未越过对方、速度吸收 |
+| 四队 `slot_scenes` 注入 | 4/4 部署、4/4 贴地、4/4 通过规范校验 |
+
+| 通道内的坦克（宽 2.6 过 5 单位通道） | 两车对撞（间距 3.77 m 未穿透） |
+|---|---|
+| ![tank corridor](docs/screenshot-tank-corridor.png) | ![tank collide](docs/screenshot-tank-collide.png) |
+
+**验证后已删除全部坦克代码**（含 `verification/` 目录与相关断言），原因：
+1. 四支队伍要各自实现自己的坦克与算法，仓库里留一份参考实现会形成不公平的起点；
+2. `arena/` 与坦克必须保持解耦——验证是对外契约的一次性检查，不是产品代码；
+3. 场地本身不需要任何坦克代码即可运行。
+
+需要复现这套验证时，按上表自己写一台符合 [接入规范](docs/arena-entry-spec.md) 的车即可。
 
 ## 自检
 
