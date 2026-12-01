@@ -26,6 +26,7 @@ func _ready() -> void:
 	test_deploy()
 	await test_main_scene_setup()
 	await test_camera_frame()
+	await test_regenerate_stability()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -321,4 +322,18 @@ func test_camera_frame() -> void:
 		var p := cam.unproject_position(corner)
 		worst = maxf(worst, maxf(absf(p.x / screen.x * 2.0 - 1.0), absf(p.y / screen.y * 2.0 - 1.0)))
 	check(worst <= 0.95, "整图 8 角都在画面 95%% 内 (worst=%.2f)" % worst)
+	m.queue_free()
+
+func test_regenerate_stability() -> void:
+	suite("重复生成稳定性")
+	var m = load("res://arena/scene/main.tscn").instantiate()
+	add_child(m)
+	await get_tree().process_frame
+	var baseline: int = m.get_child_count()
+	for i in 3:
+		m.regenerate(1000 + i)
+		await get_tree().process_frame
+	check(m.slots.size() == 12, "重生成后槽位仍为 12")
+	check(m.builder.wall_collider_count() == m.grid.wall_cells().size(), "重生成后碰撞体与墙格一致")
+	check(m.get_child_count() == baseline, "子节点数量稳定 (%d -> %d)" % [baseline, m.get_child_count()])
 	m.queue_free()

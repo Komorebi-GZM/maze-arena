@@ -82,8 +82,9 @@ arena/
     probe_walker.gd              调试用测试角色
     grid_overlay.gd              网格叠层
 tools/
-  verify_arena.gd                headless 校验
-  fixtures/                      校验用样例坦克场景（合法/超尺寸/贴地错误/层错误）
+  tests.gd / tests.tscn          headless 自检（GDScript 断言，56 项）
+  run_tests.sh                   一键 import + 跑测试
+  capture.gd / capture.tscn      不开窗口渲染截图（视觉验收）
 ```
 
 ## 5. 迷宫生成
@@ -195,7 +196,7 @@ tools/
 
 ## 9. 验证计划
 
-`tools/verify_arena.gd`（`godot --headless --script`）断言：
+`tools/tests.gd`（`bash tools/run_tests.sh`，headless 断言 56 项）覆盖：
 
 1. 网格 25×25，边框一圈全为墙。
 2. 严格四重对称：对所有 (x,y)，`is_open(x,y) == is_open(R(x,y))`。
@@ -204,7 +205,9 @@ tools/
 5. 确定性：同 seed 两次生成 `hash()` 相同；不同 seed 哈希不同。
 6. 环路：死胡同房间占比 ≤ 12%。
 7. 解耦：`arena/` 下所有 `.gd`/`.tscn` 文本中不含 `res://tank`、`res://teams` 等外部模块路径引用（只允许 `@export PackedScene` 注入）。
-8. 校验器四样例：合法 → 通过；超长(4.5) → 拒绝且原因含"长度"；原点离地(0.3) → 拒绝且原因含"原点"；层缺失 → 拒绝且原因含"碰撞层"。
+8. 校验器样例：合法 → 通过；超长(4.5)/超宽(3.0)/离地(0.3)/层缺失/无碰撞形状/错误根节点 → 拒绝且原因含对应关键字；2000 节点场景 < 1 s。
+9. 取景：整图 8 角投影后都在画面 95% 内（防止相机回归）。
+10. 解耦：`arena/` 内无 `res://tank`、`res://teams` 等外部模块路径。
 
 另外人工验收：F5 运行，确认四角对称、相机手感、`R`/`Tab` 正常、沿墙贴脸滑动无穿墙。
 
