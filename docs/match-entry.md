@@ -177,6 +177,17 @@ sensor_range = 55.0
 | 出场 | 每队 **1 台**（槽位 0） | 只考"单台改装 + 个人操作"，不考群战配合 |
 | 时长 | 30 s | 超时后按本加时段的伤害判定，仍平则判平 |
 | 结束条件 | **先见血** 或 **先占点** | 见血 = 谁先被打死，击杀方胜；占点 = 谁先让点变 held，谁胜 |
+| 超时兜底 | 伤害 → **剩余血量** → **并列淘汰顺延** | 见下 |
+
+**超时兜底链**（加时 30 s 内没人死、也没人占点）：
+
+1. 比**本加时段伤害**，唯一最高 → 胜（`reason: damage`）；
+2. 仍并列 → 比**剩余血量总和**，唯一最高 → 胜（`reason: hp`）；
+3. 前两名还分不出来 → **他俩淘汰，顺延给下一名**（`reason: cascade`）；
+4. 全都并列 → 全淘汰 → 判平（`reason: draw`）。
+
+第 3 条是刻意的反僵持规则：**两队都缩着不打，那就都别拿第一，让第三名捡走。**
+（`tiebreak_cascade: false` 可关掉，退回"并列即平局"。）
 
 ⚠️ **对队伍的含义**：加时只出 **槽位 0** 的车。适合群战的车可以放 1/2 号位，
 但 0 号位必须是"单挑也不吃亏"的改装——这是对改装全面性的考验，不是惩罚群战流派。
@@ -296,6 +307,7 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | `rules.tiebreak_enabled` | 平局是否加时（默认开） |
 | `rules.tiebreak_sec` | 加时时长（默认 30） |
 | `rules.tiebreak_units` | 加时每队出场台数（默认 1） |
+| `rules.tiebreak_cascade` | 前两名并列时是否双双淘汰、顺延给下一名（默认开） |
 | `teams[].units` | 该队提交的场景，**最多 3 个**；顺序对应槽位 0/1/2 |
 
 槽位编号是 `team*3 + slot`（team2 的 unit1 = 槽位 7）。
@@ -335,7 +347,7 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | `kills` | 我造成的、导致对方阵亡的命中数（按 `attacker_team` 归属） |
 | `damage` | 我对**敌方**造成的伤害累计（友军/保护期/0 伤害不计） |
 | `survivors` | 结束时我队还活着几台 |
-| `tiebreak` | 加时记录 `{used, sec, winner_team, reason, units}`；`reason` = `first_blood` / `capture` / `damage` / `draw` |
+| `tiebreak` | 加时记录 `{used, sec, winner_team, reason, units}`；`reason` = `first_blood` / `capture` / `damage` / `hp` / `cascade` / `draw` |
 | `ranking` | 回合胜场 ↓ → 总得分 ↓ → 击杀 ↓ → 伤害 ↓ → 存活 ↓；全平按队伍序号稳定排序 |
 | `winner_team` | 只有"确有优势"才算赢，全平且加时也没分出 → `-1` |
 | `events.rejected` | 被拒绝部署的单位数（> 0 时命令退出码为 1） |

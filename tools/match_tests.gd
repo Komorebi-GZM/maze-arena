@@ -339,6 +339,17 @@ func _test_objective_integration() -> void:
 	arena.queue_free()
 	await get_tree().process_frame
 
+func _set_team_hull(arena: ArenaMain, team: int, value: float) -> void:
+	for slot in arena.slots:
+		var s := slot as SpawnSlot
+		if s == null or s.team_index != team:
+			continue
+		if not is_instance_valid(s.deployed_unit):
+			continue
+		var st = arena.combat._units.get(s.deployed_unit.get_instance_id())
+		if st != null:
+			st.hull = value
+
 func _garrison_scene() -> PackedScene:
 	var unit = load("res://tools/fixtures/garrison.gd").new()
 	unit.name = "Garrison"
@@ -540,6 +551,39 @@ func _test_tiebreak() -> void:
 	runner._tiebreak_damage[1] = 0.0
 	var o4 := runner._tiebreak_outcome()
 	check(int(o4["winner"]) == -1 and str(o4["reason"]) == "draw", "都没有 → 还是平局")
+
+	# 血量兜底：伤害都 0 时按剩余血量定
+	_set_team_hull(arena, 0, 30.0)
+	_set_team_hull(arena, 1, 90.0)
+	_set_team_hull(arena, 2, 50.0)
+	_set_team_hull(arena, 3, 10.0)
+	var o5 := runner._tiebreak_outcome()
+	check(int(o5["winner"]) == 1 and str(o5["reason"]) == "hp",
+		"血量兜底：剩血最多的赢（winner=%d reason=%s）" % [int(o5["winner"]), str(o5["reason"])])
+
+	# 前两名并列 → 双双淘汰，顺延给第三
+	for t in 4:
+		_set_team_hull(arena, t, 100.0)
+	runner._tiebreak_damage[0] = 50.0
+	runner._tiebreak_damage[1] = 50.0
+	runner._tiebreak_damage[2] = 10.0
+	runner._tiebreak_damage[3] = 0.0
+	var o6 := runner._tiebreak_outcome()
+	check(int(o6["winner"]) == 2 and str(o6["reason"]) == "cascade",
+		"前二并列 → 他俩淘汰、顺延给第三（winner=%d）" % int(o6["winner"]))
+
+	# 关掉顺延 → 并列就是平局
+	cfg.tiebreak_cascade = false
+	var o7 := runner._tiebreak_outcome()
+	check(int(o7["winner"]) == -1 and str(o7["reason"]) == "draw", "关掉顺延后并列仍是平局")
+	cfg.tiebreak_cascade = true
+
+	# 全员并列 → 全淘汰 → 平局
+	for t in 4:
+		runner._tiebreak_damage[t] = 0.0
+		_set_team_hull(arena, t, 100.0)
+	var o8 := runner._tiebreak_outcome()
+	check(int(o8["winner"]) == -1 and str(o8["reason"]) == "draw", "全员并列 → 全淘汰 → 平局")
 
 	arena.queue_free()
 	await get_tree().process_frame

@@ -67,6 +67,8 @@ var hold_break_credit := 0.25
 var tiebreak_enabled := true
 var tiebreak_sec := 30.0
 var tiebreak_units := 1
+## 加时都打不出结果时的兜底：先比剩余血量；若前两名仍然并列 → 双双淘汰、顺延给下一名
+var tiebreak_cascade := true
 ## [{"name": String, "color": String, "scenes": Array[PackedScene|Null]}]
 var teams: Array = []
 var source_path := ""
@@ -107,6 +109,7 @@ func from_dict(d: Dictionary) -> void:
 		tiebreak_enabled = bool((rules_in as Dictionary).get("tiebreak_enabled", tiebreak_enabled))
 		tiebreak_sec = float((rules_in as Dictionary).get("tiebreak_sec", tiebreak_sec))
 		tiebreak_units = int((rules_in as Dictionary).get("tiebreak_units", tiebreak_units))
+		tiebreak_cascade = bool((rules_in as Dictionary).get("tiebreak_cascade", tiebreak_cascade))
 	maze = {}
 	var maze_in = d.get("maze", {})
 	if maze_in is Dictionary:

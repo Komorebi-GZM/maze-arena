@@ -182,20 +182,110 @@ func _tiebreak_outcome() -> Dictionary:
 	var holder := _objective_held_team()
 	if holder >= 0:
 		return {"winner": holder, "reason": "capture"}
-	var best := -1
-	var best_damage := 0.0
-	var tie := false
+	# 伤害 → 剩余血量 → 并列淘汰顺延
+	var by_damage := _unique_max(_tiebreak_damage, true)
+	if by_damage >= 0:
+		return {"winner": by_damage, "reason": "damage"}
+	var hp := {}
 	for i in config.teams.size():
-		var d := float(_tiebreak_damage.get(i, 0.0))
-		if d > best_damage + 0.001:
-			best_damage = d
-			best = i
-			tie = false
-		elif absf(d - best_damage) <= 0.001 and d > 0.001:
-			tie = true
-	if best >= 0 and not tie and best_damage > 0.001:
-		return {"winner": best, "reason": "damage"}
+		hp[i] = _team_hp(i)
+	var by_hp := _unique_max(hp, false)
+	if by_hp >= 0:
+		return {"winner": by_hp, "reason": "hp"}
+	if config.tiebreak_cascade:
+		var cascaded := _cascade_winner()
+		if cascaded >= 0:
+			return {"winner": cascaded, "reason": "cascade"}
 	return {"winner": -1, "reason": "draw"}
+
+## 唯一最大值；并列或全为 0（require_positive 时）返回 -1
+func _unique_max(values: Dictionary, require_positive: bool) -> int:
+	var best := -1
+	var best_value := -INF
+	var tie := false
+	for key in values.keys():
+		var v := float(values[key])
+		if v > best_value + 0.001:
+			best_value = v
+			best = int(key)
+			tie = false
+		elif absf(v - best_value) <= 0.001:
+			tie = true
+	if tie or best < 0:
+		return -1
+	if require_positive and best_value <= 0.001:
+		return -1
+	return best
+
+## 并列淘汰顺延：先按"伤害 → 剩余血量"找唯一最优；找不到就把并列第一整组淘汰，
+## 在剩下的队伍里重新比。全都淘汰光 = 这场就是平局。
+## 赛制含义：两队都缩着不打，那就都别拿第一，让第三名捡走。
+func _cascade_winner() -> int:
+	var alive: Array = []
+	for i in config.teams.size():
+		alive.append(i)
+	var guard := 0
+	while not alive.is_empty() and guard < 8:
+		guard += 1
+		var best := _best_among(alive)
+		if best >= 0:
+			return best
+		var leaders := _leaders_among(alive)
+		for team in leaders:
+			alive.erase(team)
+	if alive.size() == 1:
+		return int(alive[0])
+	return -1
+
+func _best_among(group: Array) -> int:
+	var damage := {}
+	var hp := {}
+	for i in group:
+		damage[i] = float(_tiebreak_damage.get(i, 0.0))
+		hp[i] = _team_hp(i)
+	var by_damage := _unique_max(damage, true)
+	if by_damage >= 0:
+		return by_damage
+	return _unique_max(hp, false)
+
+## 并列第一的那一组（用于整体淘汰）
+func _leaders_among(group: Array) -> Array:
+	var best := -INF
+	for i in group:
+		best = maxf(best, float(_tiebreak_damage.get(i, 0.0)))
+	if best <= 0.001:
+		for i in group:
+			best = maxf(best, _team_hp(i))
+		var hp_leaders: Array = []
+		for i in group:
+			if absf(_team_hp(i) - best) <= 0.001:
+				hp_leaders.append(i)
+		return hp_leaders
+	var leaders: Array = []
+	for i in group:
+		if absf(float(_tiebreak_damage.get(i, 0.0)) - best) <= 0.001:
+			leaders.append(i)
+	return leaders
+
+## 队伍剩余血量（只算存活单位）
+func _team_hp(team: int) -> float:
+	var total := 0.0
+	if arena == null:
+		return 0.0
+	for slot in arena.slots:
+		var s := slot as SpawnSlot
+		if s == null or s.team_index != team:
+			continue
+		if not is_instance_valid(s.deployed_unit):
+			continue
+		var unit = s.deployed_unit
+		if not unit.has_method("combat_state"):
+			continue
+		var st: Dictionary = unit.call("combat_state")
+		if st.is_empty() or not bool(st.get("alive", false)):
+			continue
+		total += float(st.get("hull", 0.0))
+	return total
 
 func _objective_held_team() -> int:
 	if director == null or director.objective == null:
@@ -392,6 +482,12 @@ func to_dict() -> Dictionary:
 	var winner := -1
 	if not _tiebreak.is_empty() and int(_tiebreak.get("winner_team", -1)) >= 0:
 		winner = int(_tiebreak["winner_team"])
+		# 加时判出的胜者要排到第一，否则输出会自相矛盾（排名第一却输）
+		var reordered: Array = [winner]
+		for i in ranking:
+			if int(i) != winner:
+				reordered.append(int(i))
+		ranking = reordered
 	elif ranking.size() >= 2:
 		var first: Dictionary = rows[ranking[0]]
 		var second: Dictionary = rows[ranking[1]]

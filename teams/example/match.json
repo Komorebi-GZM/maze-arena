@@ -44,6 +44,7 @@
     "hold_break_credit": 0.25,
     "tiebreak_enabled": true,
     "tiebreak_sec": 30,
-    "tiebreak_units": 1
+    "tiebreak_units": 1,
+    "tiebreak_cascade": true
   }
 }
