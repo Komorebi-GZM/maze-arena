@@ -20,8 +20,8 @@
   },
   "teams": [
     {
-      "name": "bravo",
-      "color": "#5b8dd6",
+      "name": "Bravo",
+      "color": "#d6945b",
       "units": [
         "res://teams/bravo/tank.tscn"
       ]
