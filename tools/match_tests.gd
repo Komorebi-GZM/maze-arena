@@ -25,6 +25,8 @@ func _ready() -> void:
 	await _test_objective_integration()
 	await _test_capture_scores_end_to_end()
 	await _test_comeback()
+	await _test_hold_break()
+	await _test_tiebreak()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
@@ -452,4 +454,124 @@ func _test_comeback() -> void:
 	check(markers == 0, "没有领先后标记被清掉")
 
 	arena.queue_free()
+	await get_tree().process_frame
+
+func _test_hold_break() -> void:
+	suite("击杀打断占领")
+	var point := CapturePoint.new()
+	point.radius = 5.0
+	var noop := point.break_hold(1, 0.25)
+	check(not bool(noop["changed"]), "中立时打断是空操作")
+
+	point.owner_team = 0
+	point.progress = 1.0
+	point.state = CapturePoint.STATE_HELD
+	var r := point.break_hold(1, 0.25)
+	check(bool(r["changed"]) and point.owner_team == -1, "打死占点方 → 归属被打掉")
+	check(is_equal_approx(point.progress, 0.25), "击杀方白得 1/4 进度（%.2f）" % point.progress)
+	check(int(point.pending_team) == 1, "进度记在击杀方名下")
+
+	# 比赛层：击杀持点方要真的触发打断
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene], 5.0, 15)
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+	arena.objective.owner_team = 0
+	arena.objective.progress = 1.0
+	arena.objective.state = CapturePoint.STATE_HELD
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(arena.objective.owner_team == -1, "比赛里击杀占点方 → 点归中立")
+	check(int(runner._hold_breaks) == 1, "统计了一次打断")
+
+	# 关掉规则就不生效
+	cfg.hold_break_enabled = false
+	arena.objective.owner_team = 0
+	arena.objective.progress = 1.0
+	arena.objective.state = CapturePoint.STATE_HELD
+	runner._on_hit({"attacker_team": 1, "team": 0, "damage": 42.0, "killed": true})
+	check(arena.objective.owner_team == 0, "hold_break_enabled=false 时不打断")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+func _test_tiebreak() -> void:
+	suite("平局加时（每队 1 台的单挑）")
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene, scene, scene], 5.0, 15)
+	cfg.rounds = 1
+	cfg.round_sec = 1.0
+	cfg.tiebreak_units = 1
+	cfg.tiebreak_sec = 1.0
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+
+	# 4 台木头车 → 全场 0 分 → 触发加时
+	var result := await runner.run()
+	check(bool((result["tiebreak"] as Dictionary).get("used", false)), "平局触发了加时")
+	check(int(result["winner_team"]) == -1, "加时也没分出胜负 → 仍然平局")
+	check(str((result["tiebreak"] as Dictionary)["reason"]) == "draw", "加时原因是 draw")
+	check(int((result["tiebreak"] as Dictionary)["units"]) == 1, "加时每队只出 1 台")
+
+	# 加时判定：先见血 / 先占点 / 按伤害 / 平
+	runner._tiebreak_first_kill_team = 2
+	var o1 := runner._tiebreak_outcome()
+	check(int(o1["winner"]) == 2 and str(o1["reason"]) == "first_blood", "先见血 → 击杀方胜")
+
+	runner._tiebreak_first_kill_team = -1
+	arena.objective.owner_team = 3
+	arena.objective.state = CapturePoint.STATE_HELD
+	var o2 := runner._tiebreak_outcome()
+	check(int(o2["winner"]) == 3 and str(o2["reason"]) == "capture", "先占点 → 占点方胜")
+
+	arena.objective.owner_team = -1
+	arena.objective.state = CapturePoint.STATE_NEUTRAL
+	runner._tiebreak_damage[1] = 50.0
+	var o3 := runner._tiebreak_outcome()
+	check(int(o3["winner"]) == 1 and str(o3["reason"]) == "damage", "时限内按伤害定")
+
+	runner._tiebreak_damage[1] = 0.0
+	var o4 := runner._tiebreak_outcome()
+	check(int(o4["winner"]) == -1 and str(o4["reason"]) == "draw", "都没有 → 还是平局")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+	# 每队 2 台时，加时只会出 1 台（单挑口径）
+	var cfg2 := MatchConfig.new()
+	cfg2.seed_value = 7
+	cfg2.duration_sec = 5.0
+	cfg2.maze = {"size": 15}
+	for i in MatchConfig.TEAM_COUNT:
+		var own: Array = []
+		if i < 2:
+			own = [scene, scene]
+		cfg2.teams.append({"name": "T%d" % i, "color": "", "scenes": own})
+	cfg2.rounds = 1
+	cfg2.round_sec = 1.0
+	cfg2.tiebreak_units = 1
+	cfg2.tiebreak_sec = 1.0
+	var arena2 := MatchRunner.build_arena(cfg2)
+	add_child(arena2)
+	await get_tree().process_frame
+	check(arena2.units_deployed == 4, "加时前每队 2 台（共 %d）" % arena2.units_deployed)
+	var runner2 := MatchRunner.new()
+	add_child(runner2)
+	runner2.attach(arena2, cfg2)
+	await runner2.run()
+	var after := 0
+	for slot in arena2.slots:
+		var sp := slot as SpawnSlot
+		if sp != null and is_instance_valid(sp.deployed_unit):
+			after += 1
+	check(after == 2, "加时后只剩每队 1 台（共 %d）" % after)
+
+	arena2.queue_free()
 	await get_tree().process_frame

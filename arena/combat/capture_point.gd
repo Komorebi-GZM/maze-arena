@@ -78,6 +78,22 @@ func tick(delta: float, presence: Dictionary) -> Dictionary:
 		"progress": progress,
 	}
 
+## 占点方被打死时调用：点直接变中立，击杀方白得 credit 比例的进度（"打断"的奖励）。
+## 说明：不做"扣部分进度"，因为占点方只要还站在圈里，下一帧就会把进度补回 1.0，
+## 部分扣减等于没扣——必须真的把归属打掉。
+func break_hold(credit_team: int, credit_ratio: float) -> Dictionary:
+	if owner_team < 0 and progress <= 0.0:
+		return {"changed": false, "owner_team": owner_team, "progress": progress}
+	var previous := owner_team
+	owner_team = -1
+	progress = clampf(credit_ratio, 0.0, 0.999)
+	pending_team = credit_team if progress > 0.0 else -1
+	state = STATE_CAPTURING if progress > 0.0 else STATE_NEUTRAL
+	return {
+		"changed": true, "previous_owner": previous, "owner_team": owner_team,
+		"progress": progress, "credit_team": credit_team,
+	}
+
 func to_dict() -> Dictionary:
 	return {
 		"center": [center.x, center.y, center.z],

@@ -37,6 +37,16 @@ bash tools/launch.sh match --config=teams/mytank/match.json --out=teams/mytank/r
 参数合规、动作协议、观测定义、夺点与比分口径都在 [比赛入口](../docs/match-entry.md) 里。
 参数上限与公平契约在 [坦克参数骨架](../docs/tank-skeleton.md)。
 
+## 槽位怎么分工（重要）
+
+| 槽位 | 会被用在 |
+|---|---|
+| **0 号** | 常规回合 + **平局加时（单挑）** |
+| 1 / 2 号 | 常规回合 |
+
+也就是说 **0 号位要能单打**：群战特化的车可以放 1/2 号位，但 0 号位如果单挑就崩，
+平局时等于把胜负交出去。
+
 ## 提交前自查清单
 
 - [ ] `bash tools/launch.sh check --config=...` 全绿（每槽 OK，没有 FAIL）

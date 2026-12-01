@@ -211,16 +211,17 @@ func _setup_objective(cfg: MazeConfig) -> void:
 	if objective_marker != null:
 		objective_marker.setup(objective)
 
-## 回合重开：清掉场上单位并按槽位重新部署，地图与种子不变
-func redeploy() -> void:
+## 回合重开：清掉场上单位并按槽位重新部署，地图与种子不变。
+## per_team > 0 时只部署每队前 N 台（加时赛只出 1 台的"单挑"用）。
+func redeploy(per_team := -1) -> void:
 	if builder == null or grid == null:
 		return
 	if objective != null:
 		objective.reset()
-	_place_slots()
+	_place_slots(per_team)
 	last_info = describe()
 
-func _place_slots() -> void:
+func _place_slots(per_team := -1) -> void:
 	for slot in slots:
 		if is_instance_valid(slot):
 			if is_instance_valid(slot.deployed_unit) and combat != null:
@@ -230,6 +231,8 @@ func _place_slots() -> void:
 	slots.clear()
 	var transforms := MazeBuilder.spawn_transforms(grid, config)
 	var per := clampi(config.normalized().units_per_team, 1, 3)
+	if per_team > 0:
+		per = clampi(per_team, 1, 3)
 	units_deployed = 0
 	units_rejected = 0
 	for i in transforms.size():

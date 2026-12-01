@@ -35,6 +35,11 @@ var _round_elapsed := 0.0
 var _round_limit := 0.0
 var _bounty_markers: Array[Node3D] = []
 var _objective_changes := 0
+var _hold_breaks := 0
+var _tiebreak: Dictionary = {}
+var _tiebreak_active := false
+var _tiebreak_first_kill_team := -1
+var _tiebreak_damage := {}
 var _hits := 0
 var _deaths := 0
 var _violations := 0
@@ -76,6 +81,10 @@ func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
 	_round_wins.clear()
 	_rounds.clear()
 	_objective_changes = 0
+	_hold_breaks = 0
+	_tiebreak.clear()
+	_tiebreak_active = false
+	_tiebreak_first_kill_team = -1
 	for i in config.teams.size():
 		_kills[i] = 0
 		_damage[i] = 0.0
@@ -84,6 +93,7 @@ func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
 		_round_score[i] = 0.0
 		_kill_points[i] = 0.0
 		_bounty_points[i] = 0.0
+		_tiebreak_damage[i] = 0.0
 
 ## 跑完所有回合（或到 max_sec 提前收）。每回合重新部署、夺点归零。
 func run(max_sec := -1.0) -> Dictionary:
@@ -95,6 +105,11 @@ func run(max_sec := -1.0) -> Dictionary:
 		await _run_round(index, max_sec)
 		if max_sec >= 0.0 and _elapsed >= max_sec:
 			break
+	# 打完了还是平局 → 加时（每队只出 tiebreak_units 台，先见血或先占点者胜）
+	if config.tiebreak_enabled and max_sec < 0.0:
+		var preliminary := to_dict()
+		if int(preliminary["winner_team"]) < 0 and _teams_alive() >= 2:
+			await _run_tiebreak()
 	running = false
 	_result = to_dict()
 	match_finished.emit(_result)
@@ -136,11 +151,67 @@ func _run_round(index: int, max_sec: float) -> void:
 	for i in config.teams.size():
 		_score[i] = float(_score.get(i, 0.0)) + float(_round_score.get(i, 0.0))
 
+## 加时赛：重新部署（默认每队 1 台）→ 先见血 / 先占点 / 时限（按伤害、存活）
+func _run_tiebreak() -> void:
+	_tiebreak = {"used": true, "sec": 0.0, "winner_team": -1, "reason": "timeout", "units": config.tiebreak_units}
+	arena.redeploy(config.tiebreak_units)
+	if director != null and director.objective != null:
+		director.objective.capture_sec = config.capture_sec
+	_round_score.clear()
+	for i in config.teams.size():
+		_round_score[i] = 0.0
+		_tiebreak_damage[i] = 0.0
+	_tiebreak_first_kill_team = -1
+	_tiebreak_active = true
+	var dt := 1.0 / maxf(float(Engine.physics_ticks_per_second), 1.0)
+	var sec := 0.0
+	while sec < config.tiebreak_sec:
+		await get_tree().physics_frame
+		sec += dt
+		if _tiebreak_first_kill_team >= 0 or _objective_held_team() >= 0:
+			break
+	_tiebreak_active = false
+	var outcome := _tiebreak_outcome()
+	_tiebreak["sec"] = snappedf(sec, 0.01)
+	_tiebreak["winner_team"] = int(outcome["winner"])
+	_tiebreak["reason"] = str(outcome["reason"])
+
+func _tiebreak_outcome() -> Dictionary:
+	if _tiebreak_first_kill_team >= 0:
+		return {"winner": _tiebreak_first_kill_team, "reason": "first_blood"}
+	var holder := _objective_held_team()
+	if holder >= 0:
+		return {"winner": holder, "reason": "capture"}
+	var best := -1
+	var best_damage := 0.0
+	var tie := false
+	for i in config.teams.size():
+		var d := float(_tiebreak_damage.get(i, 0.0))
+		if d > best_damage + 0.001:
+			best_damage = d
+			best = i
+			tie = false
+		elif absf(d - best_damage) <= 0.001 and d > 0.001:
+			tie = true
+	if best >= 0 and not tie and best_damage > 0.001:
+		return {"winner": best, "reason": "damage"}
+	return {"winner": -1, "reason": "draw"}
+
+func _objective_held_team() -> int:
+	if director == null or director.objective == null:
+		return -1
+	var point := director.objective
+	if point.state != CapturePoint.STATE_HELD:
+		return -1
+	return point.owner_team
+
 ## 击杀计分（含悬赏与终局加权）。这是落后方的"翻盘通道"，但不能白送：
 ## 只有打死**当前领先方**的单位才吃到悬赏，且悬赏 = 分差 × 比例（有上限）。
 func _award_kill(attacker_team: int, victim_team: int) -> void:
 	if attacker_team < 0 or attacker_team >= config.teams.size():
 		return
+	if _tiebreak_active:
+		return      # 加时赛不刷分：胜负由加时自己决定
 	var mult := _phase_multiplier()
 	var points := config.kill_score * mult
 	_kill_points[attacker_team] = float(_kill_points.get(attacker_team, 0.0)) + config.kill_score * mult
@@ -153,6 +224,20 @@ func _award_kill(attacker_team: int, victim_team: int) -> void:
 			_bounty_points[attacker_team] = float(_bounty_points.get(attacker_team, 0.0)) + bounty
 			_bounties_awarded += 1
 	_round_score[attacker_team] = float(_round_score.get(attacker_team, 0.0)) + points
+
+## 打死占点方 → 点被打回中立，击杀方白得一部分进度
+func _break_hold(attacker_team: int, victim_team: int) -> void:
+	if not config.hold_break_enabled:
+		return
+	if director == null or director.objective == null:
+		return
+	var point := director.objective
+	if point.owner_team < 0 or point.owner_team != victim_team:
+		return
+	var result := point.break_hold(attacker_team, config.hold_break_credit)
+	if bool(result.get("changed", false)):
+		_hold_breaks += 1
+		_objective_changes += 1
 
 ## 当前领先队伍（按本回合得分；没有正分则 -1）
 func _leader_team() -> int:
@@ -215,6 +300,8 @@ func _refresh_bounty_markers() -> void:
 
 ## 夺点计分：只有"独占且已占领"才加分；争夺/衰减都不加
 func _accrue(dt: float) -> void:
+	if _tiebreak_active:
+		return      # 加时赛不计分
 	if director == null or director.objective == null:
 		return
 	var point := director.objective
@@ -303,7 +390,9 @@ func to_dict() -> Dictionary:
 		})
 	var ranking := _rank(rows)
 	var winner := -1
-	if ranking.size() >= 2:
+	if not _tiebreak.is_empty() and int(_tiebreak.get("winner_team", -1)) >= 0:
+		winner = int(_tiebreak["winner_team"])
+	elif ranking.size() >= 2:
 		var first: Dictionary = rows[ranking[0]]
 		var second: Dictionary = rows[ranking[1]]
 		# 只有"确有优势"才算赢；全平就是平局（不能因为下标小就当赢）
@@ -317,6 +406,7 @@ func to_dict() -> Dictionary:
 		"units_per_team": config.units_per_team(),
 		"rounds_configured": config.rounds,
 		"rounds": _rounds.duplicate(true),
+		"tiebreak": _tiebreak.duplicate(true),
 		"teams": rows,
 		"ranking": ranking,
 		"winner_team": winner,
@@ -326,6 +416,7 @@ func to_dict() -> Dictionary:
 			"violations": _violations,
 			"objective_changes": _objective_changes,
 			"bounties": _bounties_awarded,
+			"hold_breaks": _hold_breaks,
 			"deployed": total_deployed,
 			"rejected": _rejected_count(),
 		},
@@ -341,9 +432,16 @@ func _on_hit(info: Dictionary) -> void:
 	var damage := float(info.get("damage", 0.0))
 	if damage > 0.0:
 		_damage[team] = float(_damage.get(team, 0.0)) + damage
+		if _tiebreak_active:
+			_tiebreak_damage[team] = float(_tiebreak_damage.get(team, 0.0)) + damage
 	if bool(info.get("killed", false)):
 		_kills[team] = int(_kills.get(team, 0)) + 1
-		_award_kill(team, int(info.get("team", -1)))
+		var victim_team := int(info.get("team", -1))
+		if _tiebreak_active:
+			_tiebreak_first_kill_team = team
+			return
+		_award_kill(team, victim_team)
+		_break_hold(team, victim_team)
 
 func _on_destroyed(info: Dictionary) -> void:
 	_deaths += 1

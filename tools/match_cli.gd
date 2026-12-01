@@ -134,6 +134,12 @@ func _print_summary(result: Dictionary) -> void:
 			var w := int(d["winner_team"])
 			bits.append("R%d:%s" % [int(d["index"]) + 1, "平" if w < 0 else str(teams[w]["name"])])
 		print("  回合：" + "  ".join(PackedStringArray(bits)))
+	var tb: Dictionary = result.get("tiebreak", {})
+	if not tb.is_empty() and bool(tb.get("used", false)):
+		var tw := int(tb["winner_team"])
+		var tlabel := "平局" if tw < 0 else str(teams[tw]["name"])
+		print("  加时：%s（%s，%.1f s，每队 %d 台）" % [
+			tlabel, str(tb["reason"]), float(tb["sec"]), int(tb["units"])])
 	var winner := int(result["winner_team"])
 	if winner < 0:
 		print("  结果：平局（或没有分出胜负）")
