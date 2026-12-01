@@ -3,3 +3,5 @@
 .superpowers/
 .shot/
 docs/*.png.import
+__pycache__/
+*.pyc
