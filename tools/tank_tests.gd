@@ -27,6 +27,8 @@ func _ready() -> void:
 	_test_plain_data()
 	_test_layout()
 	_test_builder()
+	_test_action_protocol()
+	await _test_control()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -310,3 +312,127 @@ func _test_builder() -> void:
 		if cs.position.y + half >= layout.turret.end.y - 0.001:
 			covered = true
 	check(covered, "有碰撞体覆盖到炮塔顶（射线能命中炮塔）")
+
+	# 拆掉测试车体：它们停在原点，会挡住后面运动测试的路
+	for b in [body, wide_body, again]:
+		var node := b as Node3D
+		node.get_parent().remove_child(node)
+		node.free()
+
+func _test_action_protocol() -> void:
+	suite("动作协议（作战逻辑缝的公共信封）")
+	var a := TankControl.action(2.0, -3.0, 0.5, true, "heat")
+	check(is_equal_approx(float(a["throttle"]), 1.0) and is_equal_approx(float(a["steer"]), -1.0),
+		"越界输入被夹到 [-1,1]")
+	check(a["fire"] == true and a["weapon"] == "heat", "开火与武器原样保留")
+	var bad := TankControl.action(0, 0, 0, false, "railgun")
+	check(bad["weapon"] == TankControl.DEFAULT_WEAPON, "武器表外的武器退回默认")
+
+	var dirty := TankControl.sanitize({"throttle": NAN, "steer": INF, "turret": "1.5", "fire": 1})
+	check(is_equal_approx(float(dirty["throttle"]), 0.0), "NaN 油门被清零（不允许一条 NaN 崩掉物理）")
+	check(is_equal_approx(float(dirty["steer"]), 0.0), "Inf 转向被清零")
+	check(is_equal_approx(float(dirty["turret"]), 1.0), "字符串数字能转成浮点")
+	check(dirty["fire"] == true, "真值能转成 bool")
+
+	var arr := TankControl.sanitize([1.0, 0.0, -1.0, 0.7, "mg"])
+	check(arr["weapon"] == "mg" and is_equal_approx(float(arr["turret"]), -1.0), "数组形式也能规整（RL 直接喂数组）")
+	var nothing := TankControl.sanitize(null)
+	check(nothing["fire"] == false and is_equal_approx(float(nothing["throttle"]), 0.0), "null 退化为空动作")
+
+func _test_control() -> void:
+	suite("感知 / 运动 / 开火（作战逻辑缝）")
+	var arena: ArenaMain = load("res://arena/scene/main.tscn").instantiate() as ArenaMain
+	arena.apply_overrides({"seed": 20241201, "size": 21})
+	add_child(arena)
+	await get_tree().process_frame
+	var director: CombatDirector = get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	check(director != null, "竞技场提供裁判节点")
+
+	var spec := TankSpec.new()
+	var agent := TankAgent.new()
+	agent.spec = spec
+	agent.position = Vector3(0.0, 0.0, -6.0)
+	add_child(agent)
+	check(not agent.handle.is_empty(), "_ready 自动装配模型")
+	check(bool(director.register_unit(agent, 0)["ok"]), "骨架可直接登记进裁判")
+	director.clear_protection(agent)
+
+	# —— 观测定长 ——
+	await get_tree().physics_frame
+	var vec := agent.observation_vector()
+	check(vec.size() == agent.observation_size(), "观测向量长度 = 声明长度（%d）" % vec.size())
+	check(vec.size() == 16 + int(spec.sensor_rays), "长度 = 16 + 射线数（%d）" % vec.size())
+	check((agent.observation["rays"] as Array).size() == int(spec.sensor_rays), "射线数来自 spec")
+	check(agent.observation.has("back_ray"), "带一条背后射线（被贴脸时有感知）")
+	check(agent.observation["combat"].has("hull"), "观测里带裁判提供的部位血量")
+
+	# —— 前进 ——
+	var start := agent.global_position
+	agent.apply_external_action(TankControl.action(1.0, 0.0, 0.0, false))
+	for i in 70:
+		await get_tree().physics_frame
+	var moved := agent.global_position.distance_to(start)
+	var speed := Vector2(agent.velocity.x, agent.velocity.z).length()
+	check(moved > 3.0, "全油门 70 帧前进 %.2f m（加速 5.5 → 理论 3.7）" % moved)
+	check(speed > 5.0, "已经跑起来（%.2f m/s）" % speed)
+	check(speed <= maxf(spec.max_speed, 14.0) + 0.01, "速度未超自限/裁判上限（%.2f）" % speed)
+
+	# —— 转向：车体朝向变化，炮塔朝向不变 ——
+	var hull_heading: float = agent.observation["motion"]["heading_rad"]
+	agent.apply_external_action(TankControl.action(0.0, 1.0, 0.0, false))
+	for i in 20:
+		await get_tree().physics_frame
+	var hull_after: float = agent.observation["motion"]["heading_rad"]
+	check(absf(hull_after - hull_heading) > 0.05, "右转改变车体朝向（Δ=%.2f rad）" % absf(hull_after - hull_heading))
+
+	# —— 炮塔独立旋转 ——
+	var turret: Node3D = agent.handle["turret_pivot"]
+	var turret_before := turret.rotation.y
+	agent.apply_external_action(TankControl.action(0.0, 0.0, 1.0, false))
+	for i in 10:
+		await get_tree().physics_frame
+	check(absf(turret.rotation.y - turret_before) > 0.05, "炮塔能独立转动（Δ=%.2f rad）" % absf(turret.rotation.y - turret_before))
+	check(absf(agent.observation["motion"]["turret_heading_rad"] - agent.observation["motion"]["heading_rad"]) > 0.01,
+		"炮塔朝向与车体朝向已分离")
+
+	# —— 开火：只提请求，命中由裁判判 ——
+	agent.apply_external_action(TankControl.action(0.0, 0.0, 0.0, true, "ap"))
+	var fire: Dictionary = {}
+	for i in 8:
+		await get_tree().physics_frame
+		if bool(agent.move_result.get("fired", false)):
+			fire = agent.move_result["fire"]
+			break
+	check(not fire.is_empty(), "开火请求被裁判接受（%s）" % str(fire))
+	check(fire.has("hit"), "裁判返回命中结论（hit=%s）" % str(fire.get("hit")))
+
+	# —— 无目标时开火不会误伤自己 ——
+	check(agent.is_alive(), "开火后自己仍存活")
+
+	# —— 感知敌方 ——
+	var enemy_spec := TankSpec.new()
+	enemy_spec.id = "enemy"
+	enemy_spec.team = 1
+	var enemy := TankAgent.new()
+	enemy.spec = enemy_spec
+	var fwd: Vector3 = agent.observation["forward"]
+	enemy.position = agent.global_position + fwd * 6.0
+	add_child(enemy)
+	check(bool(director.register_unit(enemy, 1)["ok"]), "第二台车也能登记")
+	director.clear_protection(enemy)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var contact: Dictionary = agent.observation.get("contact", {})
+	check(not contact.is_empty(), "传感器看到前方 6 m 的敌方单位")
+	if not contact.is_empty():
+		check(absf(float(contact["distance"]) - 6.0) < 3.0, "测距合理（%.2f m）" % float(contact["distance"]))
+		check(float(contact["bearing_cos"]) > 0.7, "方位在前方")
+
+	# —— 复位（RL episode）——
+	agent.reset_to(Vector3(2.0, 0.0, 2.0), 0.0)
+	check(agent.global_position.distance_to(Vector3(2.0, 0.0, 2.0)) < 0.01, "reset_to 归位")
+	check(agent.tick == 0 and agent.velocity.length() < 0.01, "reset_to 清零速度与计数")
+	check((agent.handle["turret_pivot"] as Node3D).rotation.is_equal_approx(Vector3.ZERO), "reset_to 归零炮塔")
+
+	# —— 裁判硬限制仍然生效（骨架不能绕过）——
+	check(not director.get_unit_state(agent).is_empty(), "骨架在裁判处可见")
