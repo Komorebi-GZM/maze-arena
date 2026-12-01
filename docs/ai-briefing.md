@@ -1,7 +1,10 @@
 # 任务书（直接交给一个 AI 用）
 
-> 把这一份 + 仓库交给一个 AI，它就能独立设计一台坦克并训练/调参到能打。
-> 它只需要读这一份；需要查函数签名时再看 [api-surface.md](api-surface.md)。
+> 这是一份**通用**任务书。每队的专属版本（含分支、目录、队色）在
+> [`docs/prompts/`](prompts/README.md)：`alpha.md` / `bravo.md` / `charlie.md` / `delta.md`。
+>
+> ⚠️ **训练不在建场的机器上做**：那边只有引擎与桥（纯标准库验证过连通），
+> 没有 numpy / torch / stable-baselines3。训练在各队自己的 **RTX 4060 Laptop** 上执行。
 
 ## 你的任务
 

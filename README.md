@@ -247,6 +247,7 @@ examples/rl/    evaluate.py（多种子批量评测，无需 socket / SB3）
 tools/fixtures/ garrison.gd（占点演示夹具）dumb_driver.gd  capture_demo.json
 tools/          tests.gd  combat_tests.gd  tank_tests.gd  match_tests.gd  arena_cli.gd  match_cli.gd  launch.sh  run_tests.sh
 docs/           ai-briefing.md  api-surface.md  match-entry.md  tank-skeleton.md  rl-bridge.md
+docs/prompts/   alpha.md  bravo.md  charlie.md  delta.md（四份可直接下发的任务书）
                 arena-entry-spec.md  arena-launch.md  references.md  CHANGELOG.md
 ```
 
@@ -272,7 +273,7 @@ docs/           ai-briefing.md  api-surface.md  match-entry.md  tank-skeleton.md
 
 | 你在做什么 | 读哪份 |
 |---|---|
-| 要给 AI 派任务 / 自己写坦克 | [任务书 ai-briefing](docs/ai-briefing.md) |
+| 要给 AI 派任务 / 自己写坦克 | [任务书 ai-briefing](docs/ai-briefing.md)，每队专属版在 [docs/prompts/](docs/prompts/README.md) |
 | 查函数名与字段名 | [可调 API 面 api-surface](docs/api-surface.md) |
 | 搞清规则、观测、比分、加时 | [比赛入口 match-entry](docs/match-entry.md) |
 | 调参数、看公平预算 | [坦克参数骨架 tank-skeleton](docs/tank-skeleton.md) |
