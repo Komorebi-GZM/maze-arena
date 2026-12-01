@@ -19,6 +19,7 @@ func _ready() -> void:
 	test_grid()
 	test_generator()
 	test_layout()
+	test_builder()
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 
@@ -133,3 +134,22 @@ func _dead_end_ratio(g: MazeGrid) -> float:
 		if deg <= 1:
 			dead += 1
 	return float(dead) / float(rooms.size())
+
+func test_builder() -> void:
+	suite("MazeBuilder")
+	var cfg := MazeConfig.new().normalized()
+	var g := MazeGenerator.generate(cfg, 42)
+	var b := MazeBuilder.new()
+	add_child(b)
+	b.build(g, cfg)
+	check(b.wall_collider_count() == g.wall_cells().size(), "每个墙格一个碰撞体 (%d)" % b.wall_collider_count())
+	check(b.wall_multimesh != null and b.wall_multimesh.multimesh.instance_count == g.wall_cells().size(), "MultiMesh 实例数 == 墙格数")
+	check(b.wall_body.collision_layer == 1, "墙体只在碰撞层 1")
+	check(b.floor_body != null and b.floor_body.collision_layer == 1, "地板碰撞体存在且在层 1")
+	var c := MazeBuilder.cell_to_world(Vector2i(0, 0), cfg)
+	check(is_equal_approx(c.x, -60.0) and is_equal_approx(c.z, -60.0) and is_equal_approx(c.y, 0.0), "格 (0,0) 中心在 (-60, 0, -60)")
+	var sx := MazeBuilder.spawn_transforms(g, cfg)
+	check(sx.size() == 12, "12 个出生变换")
+	check(sx[0].origin.distance_to(MazeBuilder.cell_to_world(g.spawn_cells[0], cfg)) < 0.001, "出生变换落在出生格中心")
+	check(sx[0].basis.z.dot(Vector3(1, 0, 1)) > 0.0, "0 号出生位朝地图中心")
+	b.queue_free()
