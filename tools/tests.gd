@@ -20,6 +20,14 @@ func _ready() -> void:
 	test_generator()
 	test_layout()
 	test_builder()
+	test_config_contract()
+	test_plaza_parity()
+	test_base_sizes()
+	test_dead_end_all_seeds()
+	test_degenerate_rejection()
+	test_mesh_and_disabled()
+	test_layer1_rejected()
+	test_hash_includes_spawns()
 	test_decoupling()
 	test_acceptance()
 	test_validator()
@@ -27,6 +35,8 @@ func _ready() -> void:
 	await test_main_scene_setup()
 	await test_camera_frame()
 	await test_regenerate_stability()
+	await test_injection_and_layout()
+	test_shape_types_and_offtree()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -38,8 +48,7 @@ func test_config() -> void:
 	c.height = 30
 	c.braid_ratio = 1.5
 	var n := c.normalized()
-	check(n.width == 5, "width=4 规范化为 5")
-	check(n.height == 31, "height=30 规范化为奇数 31")
+	check(n.width == 31 and n.height == 31, "非方形 4x30 规范化为方形奇数 31x31")
 	check(n.braid_ratio == 1.0, "braid_ratio 夹到 1.0")
 	var d := MazeConfig.new().normalized()
 	check(d.width == 25 and d.height == 25, "默认尺寸 25x25")
@@ -174,6 +183,7 @@ func test_main_scene_setup() -> void:
 	check(m.camera_rig != null and m.camera_rig.camera != null, "相机已就位")
 	check(m.overlay != null and not m.overlay.visible, "网格叠层默认隐藏")
 	check(m.slots.size() == 12, "12 个出生槽已就位")
+	check(String(m.slots[0].name) == "SpawnSlot00", "槽位命名稳定 (SpawnSlot00)")
 	var expect := MazeGenerator.generate(MazeConfig.new().normalized(), 999).hash()
 	m.regenerate(999)
 	check(m.rng_seed == 999, "regenerate 采用指定种子")
@@ -337,3 +347,241 @@ func test_regenerate_stability() -> void:
 	check(m.builder.wall_collider_count() == m.grid.wall_cells().size(), "重生成后碰撞体与墙格一致")
 	check(m.get_child_count() == baseline, "子节点数量稳定 (%d -> %d)" % [baseline, m.get_child_count()])
 	m.queue_free()
+
+func test_config_contract() -> void:
+	suite("配置契约")
+	var c := MazeConfig.new()
+	c.width = 30
+	c.height = 25
+	c.units_per_team = 0
+	var n := c.normalized()
+	check(n.width == n.height and n.width == 31, "非方形被归一为 31x31（不是警告后继续）")
+	check(n.units_per_team == 1, "units_per_team 夹到 1..3")
+	var tiny := MazeConfig.new()
+	tiny.width = 4
+	tiny.base_size = 1
+	var t := tiny.normalized()
+	check(t.width >= 9, "最小边长 >= 9")
+	check(t.base_size >= 3, "base_size 至少容纳 3 个出生槽")
+	var odd_cfg := MazeConfig.new()
+	odd_cfg.base_size = 4
+	check(odd_cfg.normalized().base_size == 5, "偶数 base_size 规范化为奇数 5（保证 3 槽居中且旋转闭合）")
+
+func test_plaza_parity() -> void:
+	suite("广场尺寸奇偶性")
+	for plaza in [3, 4, 5, 6, 7]:
+		var cfg := MazeConfig.new()
+		cfg.plaza_size = plaza
+		var g := MazeGenerator.generate(cfg.normalized(), 31)
+		var sym := true
+		for y in 25:
+			for x in 25:
+				var r := MazeGenerator.rotate_cw(Vector2i(x, y), 25)
+				if g.is_open(x, y) != g.is_open(r.x, r.y):
+					sym = false
+		check(sym, "plaza_size=%d 仍严格对称" % plaza)
+
+func test_base_sizes() -> void:
+	suite("基地尺寸 3/4/5")
+	for b in [3, 4, 5]:
+		var cfg := MazeConfig.new()
+		cfg.base_size = b
+		var g := MazeGenerator.generate(cfg.normalized(), 77)
+		var all_open := true
+		var all_inside := true
+		var closed := true
+		for c in g.spawn_cells:
+			if not g.is_open(c.x, c.y):
+				all_open = false
+			if not g.in_bounds(c.x, c.y):
+				all_inside = false
+			if not g.spawn_cells.has(MazeGenerator.rotate_cw(c, 25)):
+				closed = false
+		check(all_open and all_inside, "base_size=%d 出生格全开且在界内" % b)
+		check(closed, "base_size=%d 出生集合旋转闭合" % b)
+
+func test_dead_end_all_seeds() -> void:
+	suite("死胡同全种子")
+	var cfg := MazeConfig.new().normalized()
+	var worst := 0.0
+	var bad := 0
+	for s in 120:
+		var g := MazeGenerator.generate(cfg, s * 7919 + 13)
+		var r := _dead_end_ratio(g)
+		worst = maxf(worst, r)
+		if r > 0.12:
+			bad += 1
+	check(bad == 0, "120 个种子全部 <= 12%%（最差 %.1f%%）" % (worst * 100.0))
+
+func _make_mesh(size: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	return mi
+
+func test_degenerate_rejection() -> void:
+	suite("退化包围盒拒绝")
+	var empty_convex := CharacterBody3D.new()
+	empty_convex.collision_layer = 2
+	empty_convex.collision_mask = 3
+	var cs := CollisionShape3D.new()
+	cs.shape = ConvexPolygonShape3D.new()
+	empty_convex.add_child(cs)
+	add_child(empty_convex)
+	var r1 := DeploymentValidator.validate(empty_convex)
+	check(not r1.ok, "空 Convex 被拒: %s" % str(r1.reasons))
+
+	var flat := _make_payload(Vector3(2.6, 0.0, 3.6), 2, 3, 0.0)
+	add_child(flat)
+	var r2 := DeploymentValidator.validate(flat)
+	check(not r2.ok, "零高度被拒: %s" % str(r2.reasons))
+
+	var scaled := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	scaled.scale = Vector3(0.0, 1.0, 1.0)
+	add_child(scaled)
+	var r3 := DeploymentValidator.validate(scaled)
+	check(not r3.ok, "奇异缩放被拒: %s" % str(r3.reasons))
+
+func test_mesh_and_disabled() -> void:
+	suite("网格参与包围盒 / disabled 形状忽略")
+	var with_mesh := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	with_mesh.add_child(_make_mesh(Vector3(1.0, 1.0, 9.0)))
+	add_child(with_mesh)
+	var r1 := DeploymentValidator.validate(with_mesh)
+	check(not r1.ok and "长度" in str(r1.reasons), "超长视觉网格被拒: %s" % str(r1.reasons))
+
+	var with_disabled := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	var extra := CollisionShape3D.new()
+	var big := BoxShape3D.new()
+	big.size = Vector3(9.0, 9.0, 9.0)
+	extra.shape = big
+	extra.disabled = true
+	with_disabled.add_child(extra)
+	add_child(with_disabled)
+	var r2 := DeploymentValidator.validate(with_disabled)
+	check(r2.ok, "disabled 形状不参与包围盒: %s" % str(r2.reasons))
+
+func test_layer1_rejected() -> void:
+	suite("禁止占用碰撞层 1")
+	var payload := _make_payload(Vector3(2.6, 1.8, 3.6), 3, 3, 0.0)
+	add_child(payload)
+	var r := DeploymentValidator.validate(payload)
+	check(not r.ok and "层 1" in str(r.reasons), "占用层 1 被拒: %s" % str(r.reasons))
+
+func test_hash_includes_spawns() -> void:
+	suite("哈希覆盖出生点")
+	var g1 := MazeGenerator.generate(MazeConfig.new().normalized(), 5)
+	var g2 := MazeGenerator.generate(MazeConfig.new().normalized(), 5)
+	g2.spawn_cells = g2.spawn_cells.duplicate()
+	g2.spawn_cells[0] = Vector2i(23, 23)
+	check(g1.hash() != g2.hash(), "出生点变化改变哈希")
+
+func test_injection_and_layout() -> void:
+	suite("注入通道与几何一致性")
+	var cfg := MazeConfig.new().normalized()
+	var g := MazeGenerator.generate(cfg, 4242)
+	var b := MazeBuilder.new()
+	add_child(b)
+	b.build(g, cfg)
+	# 碰撞体位置必须与墙格一一对应
+	var walls := g.wall_cells()
+	var pos_ok := true
+	for i in mini(walls.size(), 30):
+		var cs := b.wall_body.get_child(i) as CollisionShape3D
+		var expect := MazeBuilder.cell_to_world(walls[i], cfg) + Vector3(0.0, cfg.wall_height * 0.5, 0.0)
+		if cs.position.distance_to(expect) > 0.001:
+			pos_ok = false
+	check(pos_ok, "墙碰撞体位置 == 墙格世界坐标（前 30 个）")
+	# 基地薄片与基地矩形中心对齐
+	var pad := b.get_node_or_null("BasePadTeam0") as MeshInstance3D
+	var rect: Rect2i = g.base_rects[0]
+	var offset := float(rect.size.x - 1) * cfg.cell_size * 0.5
+	var expect_pad := MazeBuilder.cell_to_world(rect.position, cfg) + Vector3(offset, 0.0, offset)
+	check(pad != null and Vector2(pad.position.x - expect_pad.x, pad.position.z - expect_pad.z).length() < 0.01,
+		"基地薄片中心 == 基地矩形中心")
+	b.queue_free()
+
+	# C1：注入通道
+	var payload := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	payload.name = "TeamZeroTank"
+	var packed := PackedScene.new()
+	packed.pack(payload)
+	payload.free()
+	var m = load("res://arena/scene/main.tscn").instantiate()
+	add_child(m)
+	await get_tree().process_frame
+	check(m.slots[0].get_child_count() == 0, "未注入时槽位为空")
+	var scenes: Array[PackedScene] = [packed]
+	m.slot_scenes = scenes
+	m.regenerate(4321)
+	await get_tree().process_frame
+	check(m.slots[0].get_child_count() == 1, "注入后 team0 首个槽位已部署")
+	check(m.slots[1].get_child_count() == 0, "未注入的槽位仍为空")
+	check(String(m.slots[0].name) == "SpawnSlot00", "重生成后槽位命名仍稳定")
+	m.queue_free()
+
+func test_shape_types_and_offtree() -> void:
+	suite("形状类型与离树校验")
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.5
+	capsule.height = 1.8
+	var body := CharacterBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 3
+	var cs := CollisionShape3D.new()
+	cs.shape = capsule
+	cs.position.y = 0.9
+	body.add_child(cs)
+	add_child(body)
+	var box := DeploymentValidator.local_aabb(body)
+	check(box.size.distance_to(Vector3(1.0, 1.8, 1.0)) < 0.01 and absf(box.position.y) < 0.01,
+		"Capsule 包围盒 = 直径 x 总高 (%s)" % str(box.size))
+
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = 1.0
+	cylinder.height = 1.5
+	var cs2 := CollisionShape3D.new()
+	cs2.shape = cylinder
+	cs2.position.y = 0.75
+	var body2 := CharacterBody3D.new()
+	body2.collision_layer = 2
+	body2.collision_mask = 3
+	body2.add_child(cs2)
+	add_child(body2)
+	var box2 := DeploymentValidator.local_aabb(body2)
+	check(box2.size.distance_to(Vector3(2.0, 1.5, 2.0)) < 0.01 and absf(box2.position.y) < 0.01,
+		"Cylinder 包围盒 = 直径 x 高 (%s)" % str(box2.size))
+
+	var convex := ConvexPolygonShape3D.new()
+	convex.points = PackedVector3Array([
+		Vector3(-1.2, 0, -1.8), Vector3(1.2, 0, -1.8), Vector3(1.2, 0, 1.8), Vector3(-1.2, 0, 1.8),
+		Vector3(-1.2, 1.6, -1.8), Vector3(1.2, 1.6, -1.8), Vector3(1.2, 1.6, 1.8), Vector3(-1.2, 1.6, 1.8),
+	])
+	var body3 := CharacterBody3D.new()
+	body3.collision_layer = 2
+	body3.collision_mask = 3
+	var cs3 := CollisionShape3D.new()
+	cs3.shape = convex
+	body3.add_child(cs3)
+	add_child(body3)
+	var r3 := DeploymentValidator.validate(body3)
+	check(r3.ok, "Convex 单位通过: %s" % str(r3.reasons))
+
+	# 子节点内部旋转会让本地包围盒变大（场地按单位自身坐标系判定）
+	var rotated := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	var extra := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(2.6, 1.8, 3.6)
+	extra.shape = slab
+	extra.position.y = 0.9
+	extra.rotation.y = deg_to_rad(45.0)
+	rotated.add_child(extra)
+	add_child(rotated)
+	var r4 := DeploymentValidator.validate(rotated)
+	check(not r4.ok, "内部旋转导致本地包围盒超界被拒: %s" % str(r4.reasons))
+
+	var off := _make_payload(Vector3(2.6, 1.8, 3.6), 2, 3, 0.0)
+	var r2 := DeploymentValidator.validate(off)
+	check(not r2.ok and "场景树" in str(r2.reasons), "离树校验被明确拒绝")
+	off.free()

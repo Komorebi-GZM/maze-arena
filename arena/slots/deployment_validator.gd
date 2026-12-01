@@ -5,6 +5,8 @@ const LIMIT_LENGTH := Vector2(2.4, 3.6)
 const LIMIT_WIDTH := Vector2(1.8, 2.6)
 const LIMIT_HEIGHT := Vector2(1.2, 1.8)
 const GROUND_TOLERANCE := 0.05
+## 浮点容差：经过旋转的 AABB 会有 1e-7 级误差，不能把 3.60 判成超限。
+const SIZE_EPSILON := 0.001
 const REQUIRED_LAYER_BIT := 2
 const REQUIRED_MASK := 3
 
@@ -13,6 +15,9 @@ static func validate(instance: Node3D) -> Dictionary:
 	var reasons := PackedStringArray()
 	if not (instance is CharacterBody3D or instance is RigidBody3D):
 		reasons.append("根节点必须是 CharacterBody3D 或 RigidBody3D，实际为 %s" % instance.get_class())
+	if not instance.is_inside_tree():
+		reasons.append("必须在场景树内校验（包围盒依赖 global_transform）")
+		return {"ok": false, "reasons": reasons, "size": Vector3.ZERO}
 	var shapes := _collect_shapes(instance)
 	if shapes.is_empty():
 		reasons.append("没有任何碰撞形状（CollisionShape3D）")
@@ -20,7 +25,9 @@ static func validate(instance: Node3D) -> Dictionary:
 	var box := local_aabb(instance, unsupported)
 	for name in unsupported:
 		reasons.append("存在无法判定的碰撞形状: %s" % name)
-	if not shapes.is_empty() and box.has_volume():
+	if not shapes.is_empty() and not box.has_volume():
+		reasons.append("包围盒退化为零体积，无法判定尺寸")
+	elif not shapes.is_empty():
 		_check_range(reasons, "长度(Z, +Z 为车头)", box.size.z, LIMIT_LENGTH)
 		_check_range(reasons, "宽度(X)", box.size.x, LIMIT_WIDTH)
 		_check_range(reasons, "高度(Y)", box.size.y, LIMIT_HEIGHT)
@@ -32,20 +39,28 @@ static func validate(instance: Node3D) -> Dictionary:
 			reasons.append("碰撞层 collision_layer 未占用位 2（当前 %d）" % body.collision_layer)
 		if (body.collision_mask & REQUIRED_MASK) != REQUIRED_MASK:
 			reasons.append("碰撞掩码 collision_mask 未包含位 1 与位 2（当前 %d）" % body.collision_mask)
+		if (body.collision_layer & 1) != 0:
+			reasons.append("不得占用碰撞层 1（场地专用），当前 collision_layer=%d" % body.collision_layer)
 	return {"ok": reasons.is_empty(), "reasons": reasons, "size": box.size}
 
-## 合并所有碰撞形状的包围盒，返回实例本地坐标系下的 AABB。
-static func local_aabb(instance: Node3D, unsupported: Array = []) -> AABB:
-	var inv := instance.global_transform.affine_inverse()
+## 合并所有碰撞形状与可见网格的包围盒，返回实例本地坐标系下的 AABB。
+## 形状被 disabled 时跳过；根变换奇异（scale 含 0）时返回空 AABB 并记入 unsupported。
+static func local_aabb(instance: Node3D, unsupported = null) -> AABB:
+	var sink: Array = unsupported if unsupported != null else []
+	var root_xf := instance.global_transform
+	if absf(root_xf.basis.determinant()) < 1e-8:
+		sink.append("根变换奇异（scale 含 0），无法判定")
+		return AABB()
+	var inv := root_xf.affine_inverse()
 	var box := AABB()
 	var first := true
 	for cs in _collect_shapes(instance):
 		if cs.shape == null:
-			unsupported.append("CollisionShape3D(空形状) @%s" % cs.name)
+			sink.append("CollisionShape3D(空形状) @%s" % cs.name)
 			continue
 		var local = _shape_aabb(cs.shape)
 		if local == null:
-			unsupported.append(cs.shape.get_class())
+			sink.append(cs.shape.get_class())
 			continue
 		var world := _transform_aabb(local, inv * cs.global_transform)
 		if first:
@@ -53,10 +68,28 @@ static func local_aabb(instance: Node3D, unsupported: Array = []) -> AABB:
 			first = false
 		else:
 			box = box.merge(world)
+	for mi in _collect_meshes(instance):
+		var mbox := _transform_aabb(mi.get_aabb(), inv * mi.global_transform)
+		if first:
+			box = mbox
+			first = false
+		else:
+			box = box.merge(mbox)
 	return box
 
+static func _collect_meshes(instance: Node3D) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	var stack: Array[Node] = [instance]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+			out.append(node as MeshInstance3D)
+	return out
+
 static func _check_range(reasons: PackedStringArray, label: String, value: float, limits: Vector2) -> void:
-	if value < limits.x or value > limits.y:
+	if value < limits.x - SIZE_EPSILON or value > limits.y + SIZE_EPSILON:
 		reasons.append("%s %.2f 超出范围 [%.2f, %.2f]" % [label, value, limits.x, limits.y])
 
 static func _collect_shapes(instance: Node3D) -> Array[CollisionShape3D]:
@@ -66,7 +99,7 @@ static func _collect_shapes(instance: Node3D) -> Array[CollisionShape3D]:
 		var node: Node = stack.pop_back()
 		for child in node.get_children():
 			stack.append(child)
-		if node is CollisionShape3D:
+		if node is CollisionShape3D and not (node as CollisionShape3D).disabled:
 			out.append(node)
 	return out
 
@@ -93,7 +126,7 @@ static func _shape_aabb(shape: Shape3D):
 		var convex := shape as ConvexPolygonShape3D
 		var pts: PackedVector3Array = convex.points
 		if pts.is_empty():
-			return AABB()
+			return null
 		var b := AABB(pts[0], Vector3.ZERO)
 		for p in pts:
 			b = b.expand(p)

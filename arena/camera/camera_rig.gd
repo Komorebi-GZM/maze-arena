@@ -24,6 +24,9 @@ func _ready() -> void:
 	camera.far = 800.0
 	camera.current = true
 	add_child(camera)
+	var view := get_viewport()
+	if view != null and not view.size_changed.is_connected(_on_viewport_resized):
+		view.size_changed.connect(_on_viewport_resized)
 	_apply()
 
 func fit_to(bounds: AABB) -> void:
@@ -53,6 +56,14 @@ func fit_to(bounds: AABB) -> void:
 			break
 		distance *= clampf(factor, 0.5, 2.0)
 	fit_distance = distance
+	_apply()
+
+func _on_viewport_resized() -> void:
+	if camera == null:
+		return
+	var keep := distance / maxf(fit_distance, 0.001)
+	fit_to(_bounds)
+	distance = clampf(fit_distance * keep, fit_distance * 0.4, fit_distance * 2.5)
 	_apply()
 
 func _bounds_corners() -> Array[Vector3]:

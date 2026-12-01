@@ -5,6 +5,7 @@ var width: int
 var height: int
 var cells: PackedByteArray
 var spawn_cells: Array[Vector2i] = []
+var base_rects: Array[Rect2i] = []
 
 func _init(w: int = 0, h: int = 0) -> void:
 	width = maxi(w, 0)
@@ -55,5 +56,10 @@ func hash() -> String:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(cells)
-	ctx.update(("%dx%d|spawns=%d" % [width, height, spawn_cells.size()]).to_utf8_buffer())
+	ctx.update(("%dx%d" % [width, height]).to_utf8_buffer())
+	var spawn_bytes := PackedInt32Array()
+	for c in spawn_cells:
+		spawn_bytes.append(c.x)
+		spawn_bytes.append(c.y)
+	ctx.update(spawn_bytes.to_byte_array())
 	return ctx.finish().hex_encode()

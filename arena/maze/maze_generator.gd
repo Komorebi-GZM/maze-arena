@@ -3,10 +3,14 @@ extends RefCounted
 
 const TEAMS := 4
 const SLOTS_PER_TEAM := 3
+const MAX_DEAD_END_RATIO := 0.12
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 ## 纯函数：给定配置与种子，产出确定性的四重对称迷宫网格。
 static func generate(config: MazeConfig, rng_seed: int) -> MazeGrid:
+	if config == null:
+		push_error("MazeGenerator.generate: config 为 null")
+		return MazeGrid.new(9, 9)
 	var cfg := config.normalized()
 	var size := _square_size(cfg)
 	if size != cfg.width or size != cfg.height:
@@ -19,9 +23,11 @@ static func generate(config: MazeConfig, rng_seed: int) -> MazeGrid:
 		grid.set_open(r.x, r.y, true)
 	_carve_spanning_tree(grid, size, rooms, rng)
 	_braid(grid, size, rooms, cfg.braid_ratio, rng)
+	_guarantee_dead_ends(grid, size, rooms, cfg.braid_ratio, rng)
 	_carve_rects(grid, size, cfg)
 	_seal_border(grid, size)
 	grid.spawn_cells = _spawn_cells(size, cfg.base_size)
+	_assert_spawns(grid)
 	return grid
 
 ## 绕中心顺时针 90°：R(x,y) = (y, size-1-x)
@@ -100,6 +106,29 @@ static func _carve_spanning_tree(grid: MazeGrid, size: int, rooms: Array[Vector2
 		visited[e["to"]] = true
 		stack.append(e["to"])
 
+## 死胡同是"策略性质量"目标：随机种子偶尔会超阈值，这里确定性地补刀直到达标。
+static func _guarantee_dead_ends(grid: MazeGrid, size: int, rooms: Array[Vector2i], ratio: float, rng: RandomNumberGenerator) -> void:
+	var pass_ratio := ratio
+	for i in 8:
+		if _dead_end_ratio(grid, rooms) <= MAX_DEAD_END_RATIO:
+			return
+		_braid(grid, size, rooms, pass_ratio, rng)
+		pass_ratio = 1.0
+
+static func _dead_end_ratio(grid: MazeGrid, rooms: Array[Vector2i]) -> float:
+	if rooms.is_empty():
+		return 0.0
+	var dead := 0
+	for r in rooms:
+		if _room_degree(grid, r) <= 1:
+			dead += 1
+	return float(dead) / float(rooms.size())
+
+static func _assert_spawns(grid: MazeGrid) -> void:
+	for c in grid.spawn_cells:
+		if not grid.in_bounds(c.x, c.y) or not grid.is_open(c.x, c.y):
+			push_error("出生点非法（越界或位于墙内）: %s" % str(c))
+
 static func _room_degree(grid: MazeGrid, r: Vector2i) -> int:
 	var deg := 0
 	for d in DIRS:
@@ -142,11 +171,25 @@ static func _base_origins(size: int, b: int) -> Array[Vector2i]:
 
 static func _carve_rects(grid: MazeGrid, size: int, cfg: MazeConfig) -> void:
 	var b := clampi(cfg.base_size, 1, (size - 3) / 2)
+	grid.base_rects.clear()
 	for o in _base_origins(size, b):
-		_fill(grid, Rect2i(o, Vector2i(b, b)))
-	var p := clampi(cfg.plaza_size, 1, size - 2)
-	var pc := Vector2i((size - p) / 2, (size - p) / 2)
-	_fill(grid, Rect2i(pc, Vector2i(p, p)))
+		var rect := Rect2i(o, Vector2i(b, b))
+		grid.base_rects.append(rect)
+		_fill(grid, rect)
+	_fill(grid, _plaza_rect(size, cfg, b))
+
+## 广场必须与 size 同奇偶，否则矩形不以中心为不动点，四重对称会被打破。
+static func _plaza_rect(size: int, cfg: MazeConfig, base_size: int) -> Rect2i:
+	var p := maxi(cfg.plaza_size, 1)
+	if p % 2 != size % 2:
+		p += 1
+	var limit := maxi(size - 2 * (base_size + 2), 1)
+	p = mini(p, limit)
+	if p % 2 != size % 2 and p > 1:
+		p -= 1
+	p = maxi(p, 1)
+	var origin := (size - p) / 2
+	return Rect2i(Vector2i(origin, origin), Vector2i(p, p))
 
 static func _fill(grid: MazeGrid, rect: Rect2i) -> void:
 	for y in range(rect.position.y, rect.position.y + rect.size.y):
@@ -167,16 +210,18 @@ static func _spawn_cells(size: int, base_size: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for idx in origins.size():
 		var o: Vector2i = origins[idx]
+		var start := maxi((b - SLOTS_PER_TEAM) / 2, 0)
 		for i in SLOTS_PER_TEAM:
+			var offset := start + i
 			var p := o
 			match idx:
 				0:
-					p = Vector2i(o.x + b - 1, o.y + i)
+					p = Vector2i(o.x + b - 1, o.y + offset)
 				1:
-					p = Vector2i(o.x + i, o.y + b - 1)
+					p = Vector2i(o.x + offset, o.y + b - 1)
 				2:
-					p = Vector2i(o.x, o.y + i)
+					p = Vector2i(o.x, o.y + offset)
 				_:
-					p = Vector2i(o.x + i, o.y)
+					p = Vector2i(o.x + offset, o.y)
 			out.append(p)
 	return out

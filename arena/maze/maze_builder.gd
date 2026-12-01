@@ -27,6 +27,9 @@ func wall_collider_count() -> int:
 
 static func cell_to_world(cell: Vector2i, config: MazeConfig) -> Vector3:
 	var cfg := config.normalized()
+	return _world_of(cell, cfg)
+
+static func _world_of(cell: Vector2i, cfg: MazeConfig) -> Vector3:
 	var half_x := cfg.width * cfg.cell_size * 0.5
 	var half_z := cfg.height * cfg.cell_size * 0.5
 	return Vector3(
@@ -85,7 +88,7 @@ func _build_walls(grid: MazeGrid, cfg: MazeConfig) -> void:
 	var y := cfg.wall_height * 0.5
 	for i in walls.size():
 		var cell: Vector2i = walls[i]
-		var center := cell_to_world(cell, cfg) + Vector3(0.0, y, 0.0)
+		var center := _world_of(cell, cfg) + Vector3(0.0, y, 0.0)
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, center))
 		var cs := CollisionShape3D.new()
 		cs.shape = shape
@@ -115,24 +118,17 @@ func _build_floor(grid: MazeGrid, cfg: MazeConfig) -> void:
 	add_child(floor_body)
 
 func _build_pads(grid: MazeGrid, cfg: MazeConfig) -> void:
-	var slots: Array[Vector2i] = grid.spawn_cells
-	if slots.size() < MazeGenerator.TEAMS * MazeGenerator.SLOTS_PER_TEAM:
-		return
-	var pad := PlaneMesh.new()
-	pad.size = Vector2(cfg.base_size * cfg.cell_size, cfg.base_size * cfg.cell_size)
-	for team in MazeGenerator.TEAMS:
-		var centroid := Vector3.ZERO
-		for s in MazeGenerator.SLOTS_PER_TEAM:
-			centroid += cell_to_world(slots[team * MazeGenerator.SLOTS_PER_TEAM + s], cfg)
-		centroid /= float(MazeGenerator.SLOTS_PER_TEAM)
-		var inward := Vector3(-centroid.x, 0.0, -centroid.z)
-		if inward.length_squared() > 0.0001:
-			centroid += inward.normalized() * cfg.cell_size
+	for team in mini(grid.base_rects.size(), MazeGenerator.TEAMS):
+		var rect: Rect2i = grid.base_rects[team]
+		var first := cell_to_world(rect.position, cfg)
+		var offset := float(rect.size.x - 1) * cfg.cell_size * 0.5
+		var pad := PlaneMesh.new()
+		pad.size = Vector2(rect.size.x, rect.size.y) * cfg.cell_size
 		var node := MeshInstance3D.new()
 		node.name = "BasePadTeam%d" % team
 		node.mesh = pad
 		node.material_override = _material(TEAM_COLORS[team % TEAM_COLORS.size()])
-		node.position = Vector3(centroid.x, 0.02, centroid.z)
+		node.position = Vector3(first.x + offset, 0.02, first.z + offset)
 		add_child(node)
 
 func _material(color: Color) -> StandardMaterial3D:

@@ -2,6 +2,9 @@ class_name ArenaMain
 extends Node3D
 
 @export var config: MazeConfig
+## 四队注入通道：按 slot 顺序放 12 个场景（team0 的 3 个槽在最前）。
+## 场地代码不引用任何外部路径，只持有这里塞进来的 PackedScene。
+@export var slot_scenes: Array[PackedScene] = []
 
 var grid: MazeGrid
 var builder: MazeBuilder
@@ -31,6 +34,8 @@ func _ready() -> void:
 	regenerate(config.seed_value if config.seed_value != 0 else randi())
 
 func regenerate(seed_value: int) -> void:
+	if builder == null:
+		return
 	rng_seed = seed_value
 	grid = MazeGenerator.generate(config, rng_seed)
 	builder.build(grid, config)
@@ -39,6 +44,8 @@ func regenerate(seed_value: int) -> void:
 	walker.global_position = MazeBuilder.cell_to_world(grid.spawn_cells[0], config) + Vector3(0.0, 1.2, 0.0)
 	walker.velocity = Vector3.ZERO
 	var cfg := config.normalized()
+	if not is_equal_approx(cfg.cell_size, 5.0) or not is_equal_approx(cfg.wall_height, 4.0):
+		push_warning("cell_size/wall_height 已偏离 5/4：接入规范里的尺寸上限是按 5 单位通道推导的，需同步重新推导")
 	var span := float(maxi(grid.width, grid.height)) * cfg.cell_size
 	var bounds := AABB(
 		Vector3(-span * 0.5, 0.0, -span * 0.5),
@@ -50,10 +57,13 @@ func regenerate(seed_value: int) -> void:
 func _place_slots() -> void:
 	for slot in slots:
 		if is_instance_valid(slot):
+			remove_child(slot)      # 先摘除，释放名字，避免新槽被引擎改名
 			slot.queue_free()
 	slots.clear()
 	var transforms := MazeBuilder.spawn_transforms(grid, config)
-	var per := clampi(config.normalized().units_per_team, 0, 3)
+	var per := clampi(config.normalized().units_per_team, 1, 3)
+	var deployed := 0
+	var failed := 0
 	for i in transforms.size():
 		var slot := SpawnSlot.new()
 		slot.name = "SpawnSlot%02d" % i
@@ -61,8 +71,15 @@ func _place_slots() -> void:
 		slot.transform = transforms[i]
 		add_child(slot)
 		slots.append(slot)
-		if i % MazeGenerator.SLOTS_PER_TEAM < per:
-			slot.deploy()
+		if i < slot_scenes.size():
+			slot.entry_scene = slot_scenes[i]
+		if slot.entry_scene != null and i % MazeGenerator.SLOTS_PER_TEAM < per:
+			if slot.deploy() != null:
+				deployed += 1
+			else:
+				failed += 1
+	if deployed > 0 or failed > 0:
+		print("arena units: deployed=%d rejected=%d" % [deployed, failed])
 
 func _setup_environment() -> void:
 	var light := DirectionalLight3D.new()
