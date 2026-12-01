@@ -27,6 +27,8 @@ var move_result: Dictionary = {}
 var external_action: Dictionary = {}
 var tick := 0
 var last_event: Dictionary = {}
+## 是否已被裁判判定阵亡（节点可能已被队列释放，故单独记一个稳定标志）
+var destroyed := false
 
 func _ready() -> void:
 	# 复制一份：同一个 .tres 可能被多台车引用，运行时调参不能互相污染
@@ -85,6 +87,8 @@ func combat_state() -> Dictionary:
 	return director.get_unit_state(self)
 
 func is_alive() -> bool:
+	if destroyed:
+		return false
 	var st := combat_state()
 	return bool(st.get("alive", true))
 
@@ -94,7 +98,8 @@ func on_combat_event(event: Dictionary) -> void:
 	_on_combat_event(event)
 
 func _on_combat_event(event: Dictionary) -> void:
-	pass
+	if str(event.get("type", "")) == "destroyed":
+		destroyed = true
 
 ## ================= 复位（RL episode 用）=================
 
@@ -103,6 +108,7 @@ func reset_to(pos: Vector3, yaw_rad: float = 0.0) -> void:
 	rotation = Vector3(0.0, yaw_rad, 0.0)
 	velocity = Vector3.ZERO
 	tick = 0
+	destroyed = false
 	observation = {}
 	last_action = {}
 	move_result = {}

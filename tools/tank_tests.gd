@@ -29,6 +29,8 @@ func _ready() -> void:
 	_test_builder()
 	_test_action_protocol()
 	await _test_control()
+	await _test_env()
+	await _test_adapter()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -436,3 +438,124 @@ func _test_control() -> void:
 
 	# —— 裁判硬限制仍然生效（骨架不能绕过）——
 	check(not director.get_unit_state(agent).is_empty(), "骨架在裁判处可见")
+	await _teardown(arena)
+
+## 每个用例结束后必须拆掉场地：多个 ArenaMain 共享同一个 World3D，
+## 留着会叠在一起（B 图的墙压在 A 图的出生点上），后续用例必假失败。
+func _teardown(arena: ArenaMain) -> void:
+	if arena != null and is_instance_valid(arena):
+		arena.queue_free()
+	await get_tree().process_frame
+
+func _make_arena(seed_value: int) -> ArenaMain:
+	var arena: ArenaMain = load("res://arena/scene/main.tscn").instantiate() as ArenaMain
+	arena.apply_overrides({"seed": seed_value, "size": 21})
+	add_child(arena)
+	return arena
+
+func _test_env() -> void:
+	suite("RL 适配缝（gym 接口）")
+	var arena := _make_arena(777)
+	await get_tree().process_frame
+
+	var spec := TankSpec.new()
+	var enemy_spec := TankSpec.new()
+	enemy_spec.id = "dummy"
+	enemy_spec.team = 2
+	var env := TankEnv.new()
+	env.action_repeat = 4
+	add_child(env)
+	env.configure(arena, spec, 0, 0, enemy_spec)
+
+	var os := env.observation_space()
+	check(int(os["size"]) == env.agent.observation_size(), "观测空间维度 = 传感器维度（%d）" % int(os["size"]))
+	check(float(os["low"]) < 0.0 and float(os["high"]) > 0.0, "观测空间有界")
+	var aspace := env.action_space()
+	check(int(aspace["size"]) == TankEnv.ACTION_DIM, "动作空间 4 维")
+	check((aspace["low"] as Array).size() == 4 and (aspace["high"] as Array).size() == 4, "动作上下界各 4 个")
+	check((JSON.stringify(aspace) as String).length() > 20, "动作空间可 JSON 序列化（Python 侧要读）")
+	check(env.opponent != null, "可配置对手（同一场景内多智能体）")
+
+	var first: Dictionary = env.reset()
+	check(first.has("observation") and first.has("info"), "reset 返回 (obs, info)")
+	check((first["observation"] as PackedFloat32Array).size() == int(os["size"]), "reset 观测长度正确")
+
+	var start := env.agent.global_position
+	var t: Dictionary = await env.step([1.0, 0.0, 0.0, 0.0])
+	for key in ["observation", "reward", "terminated", "truncated", "info"]:
+		check(t.has(key), "step 返回 %s" % key)
+	check(typeof(t["reward"]) == TYPE_FLOAT, "reward 是浮点")
+	check(t["terminated"] == false and t["truncated"] == false, "正常帧不结束")
+	for i in 8:
+		t = await env.step([1.0, 0.0, 0.0, 0.0])
+	check(env.agent.global_position.distance_to(start) > 0.2, "连续 step 让车前进 %.2f m" % env.agent.global_position.distance_to(start))
+	check(bool(t["info"].has("hull")), "info 带自身血量")
+	check(bool(t["info"].has("opponent_hull")), "info 带对手血量")
+
+	var a := env.to_action([2.0, -5.0, 0.0, 1.0])
+	check(is_equal_approx(float(a["throttle"]), 1.0) and a["fire"] == true, "数组动作被规整成动作字典")
+
+	# 阵亡：单帧奖励 = reward_death，step 报 terminated
+	env.agent.destroyed = true
+	check(is_equal_approx(env._tick_reward(), env.reward_death), "阵亡时单帧奖励 = reward_death")
+	t = await env.step([0.0, 0.0, 0.0, 0.0])
+	check(bool(t["terminated"]), "阵亡后 step 报 terminated")
+	check(float(t["reward"]) <= 0.0, "阵亡帧奖励不为正（%.3f）" % float(t["reward"]))
+
+	# episode 复用
+	var episode_before := env.episode
+	env.reset()
+	check(env.episode == episode_before + 1, "reset 递增 episode")
+	check(env.agent != null and env.agent.is_alive(), "reset 后重新出厂并存活")
+	check(env.steps == 0, "reset 清零步数")
+
+	# 截断
+	env.max_steps = 2
+	env.reset()
+	await env.step([0.0, 0.0, 0.0, 0.0])
+	t = await env.step([0.0, 0.0, 0.0, 0.0])
+	check(bool(t["truncated"]) and not bool(t["terminated"]), "达到 max_steps 时 truncated 而非 terminated")
+	check(bool(t["done"]), "done 是 terminated/truncated 的合并（godot-rl 只要一个 bool）")
+	env.close()
+	await _teardown(arena)
+
+func _test_adapter() -> void:
+	suite("外部框架适配器（godot-rl / ml-agents 命名）")
+	var arena := _make_arena(778)
+	await get_tree().process_frame
+	var env := TankEnv.new()
+	env.action_repeat = 2
+	add_child(env)
+	env.configure(arena, TankSpec.new(), 1, 3)
+	var adapter := TankAgentAdapter.new()
+	add_child(adapter)
+	adapter.bind(env)
+
+	var obs := adapter.get_obs()
+	check((obs["obs"] as Array).size() == int(env.observation_space()["size"]), "get_obs 返回定长观测")
+	check(int((adapter.get_action_space()["move"] as Dictionary)["size"]) == TankEnv.ACTION_DIM,
+		"get_action_space 声明 4 维连续动作")
+	var obs_space: Dictionary = adapter.get_obs_space()["obs"]
+	check((obs_space["size"] as Array).size() == 1, "get_obs_space 声明 1 维 Box")
+
+	adapter.set_action([0.5, 0.0, 0.0, 1.0])
+	check(not env.agent.external_action.is_empty(), "set_action 把动作写进骨架")
+	check(is_equal_approx(float(env.agent.external_action["throttle"]), 0.5), "动作内容正确")
+
+	check(adapter.collect_observations().size() == adapter.observe().size(), "collect_observations = observe")
+	adapter.add_reward(0.5)
+	adapter.add_reward(-0.2)
+	check(is_equal_approx(adapter.get_cumulative_reward(), 0.3), "add_reward 累加")
+	check(is_equal_approx(adapter.get_reward(), 0.3), "get_reward 取走累计值")
+	check(is_equal_approx(adapter.get_cumulative_reward(), 0.0), "get_reward 取走后清零")
+
+	adapter.accumulate({"reward": 1.5, "done": false})
+	check(is_equal_approx(adapter.get_reward(), 1.5), "accumulate 把 step 奖励并入")
+	check(int(adapter.get_action_spec()["continuous_size"]) == TankEnv.ACTION_DIM, "ml-agents ActionSpec 连续维度")
+
+	adapter.end_episode()
+	check(adapter.get_done() and adapter.episode_done(), "end_episode 后 done")
+	adapter.on_episode_begin()
+	check(not adapter.episode_done(), "on_episode_begin 复位 episode")
+	env.close()
+	await _teardown(arena)
