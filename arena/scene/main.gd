@@ -22,6 +22,7 @@ var slots: Array[SpawnSlot] = []
 var materials: ArenaMaterials
 var combat: CombatDirector
 var objective: CapturePoint
+var objective_marker: ObjectiveMarker
 var rng_seed: int = 0
 var units_deployed: int = 0
 var units_rejected: int = 0
@@ -41,6 +42,9 @@ func _ready() -> void:
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
+	objective_marker = ObjectiveMarker.new()
+	objective_marker.name = "ObjectiveMarker"
+	add_child(objective_marker)
 	overlay = GridOverlay.new()
 	overlay.name = "GridOverlay"
 	overlay.visible = false
@@ -204,6 +208,8 @@ func _setup_objective(cfg: MazeConfig) -> void:
 	objective.reset()
 	if combat != null:
 		combat.set_objective(objective)
+	if objective_marker != null:
+		objective_marker.setup(objective)
 
 ## 回合重开：清掉场上单位并按槽位重新部署，地图与种子不变
 func redeploy() -> void:

@@ -147,7 +147,10 @@ bash tools/launch.sh match --config=teams/example/match.json --out=result.json
   事件：命中 0，阵亡 0，违规 0，被拒 0
 ```
 
-**夺点才是得分手段**：中央广场有一个夺点圈，独占且占领后每秒得 1 分；争夺时不给分。
+**夺点才是得分手段**：中央广场有一个夺点圈（地面有光圈、中心有高出墙的灯柱），
+独占且占领后每秒得 1 分；争夺时不给分。圈的颜色就是当前归属方的队伍色。
+
+![objective](docs/screenshot-objective.png)
 `rules.rounds` 控制回合数（>1 为系列赛，每回合重新部署、夺点归零）。
 排序口径：**回合胜场 ↓ → 总得分 ↓ → 击杀 ↓ → 伤害 ↓ → 存活 ↓**，全平才算平局。战果全部来自裁判广播
 （`unit_hit` / `unit_destroyed` / `rule_violation`），运行器不读坦克内部状态。
