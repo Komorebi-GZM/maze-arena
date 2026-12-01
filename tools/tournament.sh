@@ -4,6 +4,7 @@
 #   bash tools/tournament.sh --seeds=1-20
 #   bash tools/tournament.sh --seeds=1-3 --dry-run      # 只看它打算干什么
 #   bash tools/tournament.sh --source=worktree --seeds=1-2   # 用当前工作区（自测脚本本身）
+#   bash tools/tournament.sh --no-fetch --seeds=1-2         # 离线：直接用已有的 origin/team/*
 #
 # 它只读：在 /tmp 建隔离工作树（detached 到基准 tag），只把四队的 teams/<id>/ 拷进去，
 # 不动你的工作目录、不改任何 teams/**。产物只写到 results/<时间戳>/。
@@ -23,12 +24,13 @@ DURATION=""
 KEEP=0
 DRY=0
 VERIFY=1
+NOFETCH=0
 
 die() { echo "错误: $*" >&2; exit 2; }
 say() { echo; echo "===== $* ====="; }
 
 usage() {
-	sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -43,6 +45,7 @@ while [ "$#" -gt 0 ]; do
 		--keep)      KEEP=1 ;;
 		--dry-run)   DRY=1 ;;
 		--no-verify) VERIFY=0 ;;
+		--no-fetch)  NOFETCH=1 ;;
 		-h|--help)   usage; exit 0 ;;
 		*)           die "未知参数 $1（见 --help）" ;;
 	esac
@@ -142,7 +145,11 @@ trap cleanup EXIT
 
 if [ "$SOURCE" = "branch" ]; then
 	say "拉取提交（$BRANCH_PREFIX*）"
-	git fetch origin "refs/heads/${BRANCH_PREFIX}*:refs/remotes/origin/${BRANCH_PREFIX}*" --quiet 2>/dev/null || true
+	if [ "$NOFETCH" = "1" ]; then
+		echo "  --no-fetch：直接用本地已有的 origin/${BRANCH_PREFIX}* refs"
+	else
+		git fetch origin "refs/heads/${BRANCH_PREFIX}*:refs/remotes/origin/${BRANCH_PREFIX}*" --quiet 2>/dev/null || true
+	fi
 	MISSING=""
 	for id in $TEAM_IDS; do
 		if git rev-parse --verify --quiet "origin/${BRANCH_PREFIX}${id}" >/dev/null; then
@@ -161,6 +168,12 @@ BAD=0
 if [ "$SOURCE" = "branch" ]; then
 	for id in $TEAM_IDS; do
 		REF="origin/${BRANCH_PREFIX}${id}"
+		# 先看分支是否真的从基准拖出来的：不是的话三点 diff 会把基准的全部改动记到队伍头上
+		if ! git merge-base --is-ancestor "$BASE_COMMIT" "$REF" 2>/dev/null; then
+			echo "  FAIL teams/${id}: 分支不是从 ${BASE} 拉出来的（git rebase ${BASE} 或重开 team/${id}）"
+			BAD=1
+			continue
+		fi
 		# 三点 diff：从共同祖先到分支末端，只看该队分支引入了什么
 		TOUCHED="$(git diff --name-only "${BASE_COMMIT}...${REF}" -- . ":(exclude)teams/${id}" 2>/dev/null)"
 		MINE="$(git diff --name-only "${BASE_COMMIT}...${REF}" -- "teams/${id}" 2>/dev/null | wc -l | tr -d ' ')"
@@ -189,7 +202,7 @@ rmdir "$STAGE" 2>/dev/null
 git worktree add --detach "$STAGE" "$BASE_COMMIT" >/dev/null 2>&1 || die "worktree 创建失败"
 if [ -d .godot ]; then
 	cp -R .godot "$STAGE/.godot" 2>/dev/null
-	echo "  复用本机导入缓存（省掉约 5 分钟冷导入）"
+	echo "  复用本机导入缓存（省掉一次冷导入，约 1.5–5 分钟）"
 [ -f "$STAGE/tools/standings.tscn" ] || die "基准 ${BASE} 里没有汇总工具（基准太旧？用 --base=<较新的 tag>）"
 [ -f "$STAGE/tools/match_cli.tscn" ] || die "基准 ${BASE} 里没有比赛入口（基准太旧？）"
 fi
