@@ -30,8 +30,12 @@
 ```bash
 bash tools/launch.sh                            # 图形启动（Godot --path .）
 bash tools/launch.sh headless --seed=42         # 无头生成 + 机器可读清单
+bash tools/launch.sh check  --config=teams/example/match.json   # 坦克提交自查（秒级）
+bash tools/launch.sh match  --config=teams/example/match.json   # 四队打一局，出比分
 bash tools/launch.sh test                       # 全部 headless 断言
 ```
+
+`match` 用 `--fixed-fps` 关掉实时同步：**20 秒对局 ≈ 0.7 秒墙钟**，适合批量评测与训练。
 
 底层官方入口仍是仓库根目录的 **`res://main.tscn`**（转发到 `res://arena/scene/main.tscn`），已写入 `project.godot` 的 `run/main_scene`；编辑器打开本目录按 F5 即可。
 
@@ -126,6 +130,30 @@ combat.get_unit_state(self)                                # {alive, hull, turre
 
 攻击方面对的是**同进程代码**：本层保证四队结果一致、可复现、可复盘，不构成沙箱。详见 [接入规范 §7](docs/arena-entry-spec.md)。
 
+## 打一局（交付入口）
+
+四支队伍各自提交 `.tscn`，写进 `match.json`，一条命令开打：
+
+```bash
+bash tools/launch.sh check --config=teams/example/match.json   # 先自查能不能上场
+bash tools/launch.sh match --config=teams/example/match.json --out=result.json
+```
+
+```
+比分（seed=20260101，时长 20.0 s，实际 20.0 s）：
+  Alpha      击杀 0   伤害 0.0     存活 1/1
+  ...
+  结果：平局（或没有分出胜负）
+  事件：命中 0，阵亡 0，违规 0，被拒 0
+```
+
+计分口径：**击杀 ↓ → 伤害 ↓ → 存活 ↓**，全平才算平局。战果全部来自裁判广播
+（`unit_hit` / `unit_destroyed` / `rule_violation`），运行器不读坦克内部状态。
+被拒绝部署的单位会逐槽打印原因（`SpawnSlot.last_error`），可用退出码接入 CI。
+
+**给写坦克的人/模型看的是 [比赛入口](docs/match-entry.md)**：观测与动作协议、参数约束、
+比分字段、拒绝原因对照表、公平红线。合作目录约定见 [teams/README.md](teams/README.md)。
+
 ## 坦克骨架（不是坦克实现）
 
 仓库**仍然不含任何成品坦克**。`tank/` 提供的是四队共用的骨架，把"可调的地方"明确切成两条互不干扰的算法缝：
@@ -172,7 +200,10 @@ bash tools/launch.sh test        # 等价于 bash tools/run_tests.sh
 
 先 `--import` 注册 `class_name`，再 headless 跑三套断言，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
 
-覆盖内容（竞技场 132 项 + 对抗规则 57 项 + 坦克骨架 158 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、裁判侧强制校验（超远感知/超速/超预算/出生槽端到端）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名**。
+覆盖内容（竞技场 132 + 对抗规则 57 + 坦克骨架 158 + 比赛层 45 = 392 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、裁判侧强制校验（超远感知/超速/超预算/出生槽端到端）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名、友军伤害与攻击者归属、比赛配置/槽位映射/部署自查/计分/排名/平局**。
+
+脚手架本身有两道防假绿闸：每套测试结束打印 `SUITE_DONE`（缺它 = 进程被掐断），
+以及"汇总项数 == 实际 PASS/FAIL 行数"（抓"汇总先打印、断言后跑"的协程漏 await）。
 
 ## 目录
 
@@ -186,8 +217,10 @@ tank/spec/      tank_spec.gd  tank_layout.gd  tank_limits.gd（参数与公平�
 tank/build/     tank_model_builder.gd（模型构建缝）
 tank/control/   tank_agent.gd  tank_sensors.gd  tank_mover.gd  tank_control.gd（作战逻辑缝）
 tank/rl/        tank_env.gd  tank_agent_adapter.gd（gym / godot-rl / ml-agents）
-tools/          tests.gd  combat_tests.gd  tank_tests.gd  arena_cli.gd  launch.sh  run_tests.sh
-docs/           arena-entry-spec.md  arena-launch.md  tank-skeleton.md  rl-bridge.md  references.md  superpowers/
+match/          match_config.gd  match_runner.gd（比赛配置、装配、计时、记分）
+teams/          _template/（模板）example/（可跑示例）<队名>/（各队提交物）
+tools/          tests.gd  combat_tests.gd  tank_tests.gd  match_tests.gd  arena_cli.gd  match_cli.gd  launch.sh  run_tests.sh
+docs/           arena-entry-spec.md  arena-launch.md  match-entry.md  tank-skeleton.md  rl-bridge.md  references.md
 ```
 
 ## 碰撞层
