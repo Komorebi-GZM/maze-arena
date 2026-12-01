@@ -541,6 +541,25 @@ func _test_env() -> void:
 		"截断收尾奖励生效（reward=%.3f）" % float(t3["reward"]))
 	env.reward_truncation_bonus = 0.0
 
+	# 夺点奖励：抢下 +0.5，持有且自己在圈内按秒给
+	env.max_steps = 600
+	env.reset()
+	env.agent.destroyed = false
+	var point: CapturePoint = env.director.objective
+	check(point != null, "环境里有夺点")
+	if point != null:
+		point.owner_team = env._team
+		point.state = CapturePoint.STATE_HELD
+		var r_capture := env._tick_reward()
+		check(r_capture >= env.reward_capture, "抢下夺点给一次性奖励（%.2f）" % r_capture)
+		env.agent.observation["objective"] = {"inside": true, "radius": 8.0, "distance": 1.0}
+		var r_hold := env._tick_reward()
+		check(r_hold > 0.0 and r_hold < env.reward_capture, "已在持有状态时只给少量每秒收益（%.4f）" % r_hold)
+		point.owner_team = (env._team + 1) % 4
+		env.agent.observation["objective"] = {"inside": true, "radius": 8.0, "distance": 1.0}
+		var r_enemy := env._tick_reward()
+		check(is_equal_approx(r_enemy, 0.0), "敌方持有时不给占点收益（%.3f）" % r_enemy)
+
 	# 地图随机化：reset(seed) 换图并重建车体
 	var hash_before := env.arena.grid.hash()
 	env.max_steps = 600

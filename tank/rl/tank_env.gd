@@ -30,6 +30,10 @@ const ACTION_NAMES: Array[String] = ["throttle", "steer", "turret", "fire"]
 @export var reward_violation := -0.2
 ## 截断时仍存活给的收尾奖励（默认 0：不额外鼓励"苟到时间结束"）
 @export var reward_truncation_bonus := 0.0
+## 抢下夺点的一次性奖励（我方从"非我方"变成"我方持有"）
+@export var reward_capture := 0.5
+## 我方持有点时每秒奖励（只有自己也在圈内才算）
+@export var reward_hold_per_sec := 0.02
 
 var arena: ArenaMain
 var agent: TankAgent
@@ -51,6 +55,7 @@ var _episode_time := 0.0
 var _opponent_spec: TankSpec
 var _last_terminated := false
 var _last_truncated := false
+var _last_owner := -1
 
 func configure(arena_ref: ArenaMain, spec: TankSpec, team := 0, spawn_index := 0,
 		opponent_spec: TankSpec = null) -> void:
@@ -101,6 +106,7 @@ func reset(seed_value: int = -1) -> Dictionary:
 	_episode_time = 0.0
 	_last_terminated = false
 	_last_truncated = false
+	_last_owner = -1
 	if seed_value >= 0 and arena != null and int(arena.rng_seed) != seed_value:
 		_dispose_agents()
 		arena.regenerate(seed_value)
@@ -174,6 +180,11 @@ func apply_action(raw_action) -> void:
 	if agent != null:
 		agent.apply_external_action(raw_action)
 
+func _objective() -> CapturePoint:
+	if director == null:
+		return null
+	return director.objective
+
 func _agent_ready() -> bool:
 	return agent != null and is_instance_valid(agent) and agent.is_inside_tree()
 
@@ -185,6 +196,7 @@ func info() -> Dictionary:
 		"damage_dealt": snappedf(_damage_dealt, 0.1),
 		"violations": _violations,
 		"observation_size": agent.observation_size() if _agent_ready() else 0,
+		"objective_owner": _objective().owner_team if _objective() != null else -1,
 		"action_size": ACTION_DIM,
 	}
 	if _agent_ready():
@@ -254,6 +266,17 @@ func _tick_reward() -> float:
 		r += damage * reward_damage_scale
 		if bool(fire.get("killed", false)):
 			r += reward_kill
+	# 夺点：抢下给一次性奖励，持有且自己在圈里给每秒收益
+	var point := _objective()
+	if point != null:
+		var owner := point.owner_team
+		if owner == _team and _last_owner != _team:
+			r += reward_capture
+		if owner == _team and point.state == CapturePoint.STATE_HELD:
+			var me_in_zone: bool = bool(agent.observation.get("objective", {}).get("inside", false))
+			if me_in_zone:
+				r += reward_hold_per_sec / maxf(float(Engine.physics_ticks_per_second), 1.0)
+		_last_owner = owner
 	if not agent.is_alive():
 		r += reward_death
 	if _pending_violations > 0:

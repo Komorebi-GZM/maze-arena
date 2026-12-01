@@ -304,6 +304,9 @@ TankControl.action(throttle, steer, turret, fire, weapon)
   观测就是上面的定长向量，动作就是四元组。
 - **SB3 / ml-agents / godot-rl**：`tank/rl/tank_agent_adapter.gd` 提供同名方法，
   映射表与 Python 侧胶水见 [强化学习桥接](rl-bridge.md)。
+奖励里已经内置目标收益：抢下夺点 `+0.5`，守住且自己在圈内 `0.02/s`——"躲着不动"不再是最优解
+（换算见 [强化学习桥接 §3.1](rl-bridge.md)）。
+
 - **批量评测比训练更快**：`match` 模式用 `--fixed-fps` 关掉实时同步，
   20 s 对局 ≈ 0.7 s 墙钟。不用写循环，直接用现成的：
 
