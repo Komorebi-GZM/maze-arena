@@ -3,6 +3,8 @@
 #
 #   bash tools/launch.sh                     # 图形启动（Godot 编辑器外的独立运行）
 #   bash tools/launch.sh headless --seed=42 --json=/tmp/arena.json
+#   bash tools/launch.sh match --config=teams/match.json   # 打一局
+#   bash tools/launch.sh check --config=teams/match.json   # 只校验部署
 #   bash tools/launch.sh test                # 全部 headless 断言
 #
 # 可用环境变量：
@@ -41,6 +43,15 @@ case "$MODE" in
 		ensure_import
 		exec "$GODOT" --path . "$@"
 		;;
+	match|battle)
+		ensure_import
+		# --fixed-fps 关掉实时同步：20 s 对局 ≈ 0.8 s 墙钟（比实时快 20 倍以上）
+		exec "$GODOT" --headless --fixed-fps 60 --path . res://tools/match_cli.tscn -- "$@"
+		;;
+	check|verify)
+		ensure_import
+		exec "$GODOT" --headless --fixed-fps 60 --path . res://tools/match_cli.tscn -- --check "$@"
+		;;
 	headless|manifest)
 		ensure_import
 		exec "$GODOT" --headless --path . res://tools/arena_cli.tscn -- "$@"
@@ -49,10 +60,10 @@ case "$MODE" in
 		exec bash tools/run_tests.sh "$@"
 		;;
 	-h|--help|help)
-		sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 		;;
 	*)
-		echo "未知模式：$MODE（可选 gui / headless / test / help）" >&2
+		echo "未知模式：$MODE（可选 gui / headless / match / check / test / help）" >&2
 		exit 2
 		;;
 esac

@@ -129,6 +129,7 @@ func describe() -> Dictionary:
 			"has_scene": slot.entry_scene != null,
 			"deployed": is_instance_valid(unit),
 			"unit": str(unit.name) if is_instance_valid(unit) else "",
+			"error": slot.last_error,
 		})
 	var r := CombatRules.new()
 	var c := ChassisBaseline.new()

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "seed": 20260101,
+  "duration_sec": 20,
+  "maze": { "size": 21 },
+  "teams": [
+    { "name": "Alpha",   "color": "#5b8dd6", "units": ["res://teams/_template/tank_template.tscn"] },
+    { "name": "Bravo",   "color": "#d6945b", "units": ["res://teams/_template/tank_template.tscn"] },
+    { "name": "Charlie", "color": "#6fb37a", "units": ["res://teams/_template/tank_template.tscn"] },
+    { "name": "Delta",   "color": "#b06fa8", "units": ["res://teams/_template/tank_template.tscn"] }
+  ]
+}

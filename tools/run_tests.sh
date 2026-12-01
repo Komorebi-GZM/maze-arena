@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 一键跑 headless 自检：先 import（注册 class_name），再依次运行竞技场 / 对抗规则 / 坦克参数三套断言。
-# 成功条件：三套都退出码 0、无 SCRIPT ERROR/对象泄漏、断言数 > 0、0 failed。
+# 一键跑 headless 自检：先 import（注册 class_name），再依次运行竞技场 / 对抗规则 / 坦克参数 / 比赛层四套断言。
+# 成功条件：四套都退出码 0、无 SCRIPT ERROR/对象泄漏、断言数 > 0、0 failed。
 set -uo pipefail
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 cd "$(dirname "$0")/.."
@@ -39,6 +39,7 @@ run_suite() {
 run_suite "res://tools/tests.tscn" "竞技场"
 run_suite "res://tools/combat_tests.tscn" "对抗规则"
 run_suite "res://tools/tank_tests.tscn" "坦克参数"
+run_suite "res://tools/match_tests.tscn" "比赛层"
 
-[ "$FAILED" -eq 0 ] && echo "OK: 三套断言全部通过" || echo "FAILED"
+[ "$FAILED" -eq 0 ] && echo "OK: 四套断言全部通过" || echo "FAILED"
 exit "$FAILED"

@@ -1,0 +1,249 @@
+class_name MatchRunner
+extends Node
+
+## 比赛运行器：把配置里的 12 个场景塞进场地 → 跑 duration_sec → 出比分。
+##
+## 它只做三件事：装配、计时、记分。不带任何战术，也不读取坦克内部状态——
+## 战果完全来自裁判广播的 `unit_hit` / `unit_destroyed` / `rule_violation`。
+##
+## 计分口径（写死在这里，四队一致）：
+##   击杀 = 由我造成的、导致对方阵亡的命中（attacker_team == 我）
+##   伤害 = 我对敌方造成的伤害累计（友军/保护期/0 伤害不计）
+##   存活 = 结束时我还活着几台
+## 排名依次比较：击杀 ↓、伤害 ↓、存活 ↓；全平 → 平局（winner_team = -1）
+
+signal match_finished(result: Dictionary)
+
+const SCHEMA := 1
+const ARENA_SCENE := "res://arena/scene/main.tscn"
+
+var config: MatchConfig
+var arena: ArenaMain
+var director: CombatDirector
+var running := false
+
+var _kills := {}
+var _damage := {}
+var _hits := 0
+var _deaths := 0
+var _violations := 0
+var _elapsed := 0.0
+var _result: Dictionary = {}
+
+## 建场地但**不入树**：调用方负责 add_child（这样可以在入树前装配槽位）
+static func build_arena(config_ref: MatchConfig) -> ArenaMain:
+	var scene := load(ARENA_SCENE) as PackedScene
+	if scene == null:
+		return null
+	var arena := scene.instantiate() as ArenaMain
+	var overrides := config_ref.maze.duplicate()
+	overrides["seed"] = config_ref.seed_value
+	overrides["units_per_team"] = config_ref.units_per_team()
+	arena.apply_overrides(overrides)
+	arena.slot_scenes = config_ref.slot_scenes()
+	return arena
+
+## 场地入树之后调用
+func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
+	config = config_ref
+	arena = arena_ref
+	director = arena.get_node_or_null("Combat") as CombatDirector
+	if director == null:
+		director = get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	if director != null:
+		director.unit_hit.connect(_on_hit)
+		director.unit_destroyed.connect(_on_destroyed)
+		director.rule_violation.connect(_on_violation)
+	_kills.clear()
+	_damage.clear()
+	for i in config.teams.size():
+		_kills[i] = 0
+		_damage[i] = 0.0
+
+## 跑完一场（或到 max_sec 提前收）。全部队伍只剩一队时提前结束。
+func run(max_sec := -1.0) -> Dictionary:
+	if arena == null or config == null:
+		return {}
+	running = true
+	var limit := config.duration_sec
+	if max_sec >= 0.0:
+		limit = minf(max_sec, limit)
+	var dt := 1.0 / maxf(float(Engine.physics_ticks_per_second), 1.0)
+	var elapsed := 0.0
+	while elapsed < limit:
+		await get_tree().physics_frame
+		elapsed += dt
+		_elapsed = elapsed
+		if _teams_alive() <= 1:
+			break
+	running = false
+	_result = to_dict()
+	match_finished.emit(_result)
+	return _result
+
+## 只检查部署，不打。返回 {"ok", "deployed", "rejected", "slots": [...]}
+func check() -> Dictionary:
+	var slots: Array = []
+	var deployed := 0
+	var rejected := 0
+	if arena != null:
+		for i in arena.slots.size():
+			var slot: SpawnSlot = arena.slots[i]
+			var live := is_instance_valid(slot.deployed_unit)
+			if live:
+				deployed += 1
+			elif slot.last_error != "":
+				rejected += 1
+			slots.append({
+				"index": i,
+				"team": slot.team_index,
+				"slot": i % MazeGenerator.SLOTS_PER_TEAM,
+				"has_scene": slot.entry_scene != null,
+				"deployed": live,
+				"unit": str(slot.deployed_unit.name) if live else "",
+				"error": slot.last_error,
+			})
+	return {
+		"ok": deployed > 0 and rejected == 0,
+		"deployed": deployed,
+		"rejected": rejected,
+		"slots": slots,
+		"units_per_team": config.units_per_team() if config != null else 0,
+	}
+
+func result() -> Dictionary:
+	return _result
+
+func to_dict() -> Dictionary:
+	var rows: Array = []
+	var total_deployed := 0
+	for i in config.teams.size():
+		var d := _deployed_of_team(i)
+		total_deployed += d
+		rows.append({
+			"index": i,
+			"name": config.team_name(i),
+			"deployed": d,
+			"kills": int(_kills.get(i, 0)),
+			"damage": snappedf(float(_damage.get(i, 0.0)), 0.1),
+			"survivors": _alive_of_team(i),
+		})
+	var ranking := _rank(rows)
+	var winner := -1
+	if ranking.size() >= 2:
+		var first: Dictionary = rows[ranking[0]]
+		var second: Dictionary = rows[ranking[1]]
+		# 只有"确有优势"才算赢；全平就是平局（不能因为下标小就当赢）
+		if _strictly_better(first, second):
+			winner = int(first["index"])
+	return {
+		"schema": SCHEMA,
+		"seed": config.seed_value,
+		"duration_sec": config.duration_sec,
+		"elapsed_sec": snappedf(_elapsed, 0.01),
+		"units_per_team": config.units_per_team(),
+		"teams": rows,
+		"ranking": ranking,
+		"winner_team": winner,
+		"events": {
+			"hits": _hits,
+			"deaths": _deaths,
+			"violations": _violations,
+			"deployed": total_deployed,
+			"rejected": _rejected_count(),
+		},
+	}
+
+# ---------------- 记分 ----------------
+
+func _on_hit(info: Dictionary) -> void:
+	_hits += 1
+	var team := int(info.get("attacker_team", -1))
+	if team < 0:
+		return
+	var damage := float(info.get("damage", 0.0))
+	if damage > 0.0:
+		_damage[team] = float(_damage.get(team, 0.0)) + damage
+	if bool(info.get("killed", false)):
+		_kills[team] = int(_kills.get(team, 0)) + 1
+
+func _on_destroyed(info: Dictionary) -> void:
+	_deaths += 1
+
+func _on_violation(_info: Dictionary) -> void:
+	_violations += 1
+
+# ---------------- 统计 ----------------
+
+func _deployed_of_team(team: int) -> int:
+	var n := 0
+	if arena == null:
+		return 0
+	for i in arena.slots.size():
+		var slot: SpawnSlot = arena.slots[i]
+		if slot.team_index != team:
+			continue
+		if slot.entry_scene == null:
+			continue
+		if is_instance_valid(slot.deployed_unit):
+			n += 1
+	return n
+
+func _alive_of_team(team: int) -> int:
+	var n := 0
+	if arena == null:
+		return 0
+	for i in arena.slots.size():
+		var slot: SpawnSlot = arena.slots[i]
+		if slot.team_index != team:
+			continue
+		if not is_instance_valid(slot.deployed_unit):
+			continue
+		var unit = slot.deployed_unit
+		if unit.has_method("is_alive"):
+			if bool(unit.call("is_alive")):
+				n += 1
+		else:
+			n += 1
+	return n
+
+func _teams_alive() -> int:
+	var n := 0
+	for i in config.teams.size():
+		if _deployed_of_team(i) > 0 and _alive_of_team(i) > 0:
+			n += 1
+	return n
+
+func _rejected_count() -> int:
+	var n := 0
+	if arena == null:
+		return 0
+	for slot in arena.slots:
+		var s := slot as SpawnSlot
+		if s != null and not is_instance_valid(s.deployed_unit) and s.last_error != "":
+			n += 1
+	return n
+
+func _rank(rows: Array) -> Array:
+	var idx: Array = []
+	for i in rows.size():
+		idx.append(i)
+	idx.sort_custom(func(a: int, b: int) -> bool: return _better(rows[a] as Dictionary, rows[b] as Dictionary))
+	return idx
+
+func _strictly_better(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["kills"]) != int(b["kills"]):
+		return int(a["kills"]) > int(b["kills"])
+	if not is_equal_approx(float(a["damage"]), float(b["damage"])):
+		return float(a["damage"]) > float(b["damage"])
+	return int(a["survivors"]) > int(b["survivors"])
+
+func _better(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["kills"]) != int(b["kills"]):
+		return int(a["kills"]) > int(b["kills"])
+	if not is_equal_approx(float(a["damage"]), float(b["damage"])):
+		return float(a["damage"]) > float(b["damage"])
+	if int(a["survivors"]) != int(b["survivors"]):
+		return int(a["survivors"]) > int(b["survivors"])
+	# 全平也要有确定顺序（否则同一场比赛两次跑出不同排名）
+	return int(a["index"]) < int(b["index"])
