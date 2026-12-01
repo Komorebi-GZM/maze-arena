@@ -56,6 +56,25 @@ godot-rl          ─┘                                  ↑
 
 奖励写在环境里（裁判侧代码），队伍改不了——这是"不能靠改奖励刷指标"的技术保证。
 
+## 3.1 奖励的真实数学（别被"每步 −0.001"骗了）
+
+默认参数下跑满 600 步不做事：`600 × (−0.001) = −0.6`。
+阵亡是 `−1.0`，一次 `ap` 命中约 `+0.42`。于是：
+
+| 行为 | 回报 |
+|---|---|
+| 全程躲着不动 | −0.60 |
+| 打一炮然后死 | −0.58（≈ 打平） |
+| 打两炮然后死 | −0.16（明显更好） |
+
+**结论**：随机策略的早期最优解是"不动"，要打到 1.5 炮才划算。这不是 bug，是稀疏奖励的必然。
+两个旋钮（都在 `TankEnv` 上，`@export`）：
+
+- `reward_step_penalty` 调大 → 时间压力变大，逼它早点接触；
+- `reward_truncation_bonus`（默认 0）→ 给"活到最后"一个正收尾，适合想要保守打法的场景。
+
+想要"必须去占点/必须交战"的强信号，需要新的游戏目标（占点/夺旗），当前阶段没有做。
+
 ## 4. 三套框架怎么接
 
 ### 4.1 stable-baselines3（gym 语义，本仓库原生）
@@ -157,14 +176,29 @@ godot --headless --path . --import
 | 参数受同一份预算与硬上限约束 | `TankLimits`（训练前先 `spec.violations()` 必须为空） |
 | 出生点固定、地图由 seed 决定 | `arena.reset()` + `MazeBuilder.spawn_transforms` |
 | 不因训练放宽规则 | 裁判在 `arena/`，训练脚本改不到；改规则要过 `RULES_VERSION` 与断言 |
+| 角色不能自造（防止绕过审计） | `TankLimits.ALLOWED_ROLES = light/medium/heavy`，非法 role 直接拒绝部署 |
 | 奖励不可由队伍自定义 | 奖励写在 `TankEnv`（裁判侧） |
 
 **自博弈提示**：两队用同 `role`、同预算的 `TankSpec`，只允许差在 `TankLimits` 允许的交换空间内，
 否则"训练出来的强"其实是"参数给的多"。用 `TankLimits.audit()` 定期体检车队。
 
+## 6.1 批量评测（不需要 socket，已经能跑）
+
+黑盒优化（CMA-ES、随机搜索、参数网格）用它当适应度函数即可：
+
+```bash
+python3 examples/rl/evaluate.py --config teams/mytank/match.json --seeds 1-20 --out eval.json
+```
+
+每局走 `tools/launch.sh match --seed=… --quiet`，解析 `MATCH_RESULT`，输出每队胜率/击杀/伤害/场均存活。
+实测 4 局（每局 20 s 仿真）共 3.2 s。这条路径不依赖 Python 的任何 RL 库，也不需要 socket。
+
 ## 7. 还没做的（诚实清单）
 
-- Python ↔ Godot 的 socket 通道（只定义了报文语义）。
+- Python ↔ Godot 的 socket 通道（只定义了报文语义）。**故意不交付**一个不能端到端验证的
+  Python 驱动：宁可给协议 + 可跑通的 batch 评测（见 §6.1），也不塞一段"看起来能用"的代码。
+- 地图随机化：`TankEnv.reset(seed)` 已支持换图（重建车体、重新登记），但默认训练仍固定一张图；
+  想要域随机化就在每 episode 传不同 seed。
 - 比实时更快的批量滚动训练循环。
 - 观测堆叠（frame stack）与归一化 wrapper——建议在 Python 侧做（`VecFrameStack`、`VecNormalize`）。
 - 多智能体集中式 critic / PettingZoo 接口。

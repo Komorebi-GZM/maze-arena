@@ -19,6 +19,14 @@ const MOTION_DIM := 5
 const COMBAT_DIM := 6
 const BACK_RAY_DIM := 1
 
+## 部位满血值从裁判规则读（硬编码会在规则改动时静默失真）
+var _rules: CombatRules
+
+func _limits() -> CombatRules:
+	if _rules == null:
+		_rules = CombatRules.new()
+	return _rules
+
 func vector_size(spec: TankSpec) -> int:
 	return MOTION_DIM + COMBAT_DIM + int(spec.sensor_rays) + BACK_RAY_DIM + CONTACT_DIM
 
@@ -111,10 +119,11 @@ func to_vector(obs: Dictionary, spec: TankSpec) -> PackedFloat32Array:
 	out.append(1.0 if bool(combat.get("alive", true)) else 0.0)
 	out.append(1.0 if bool(combat.get("can_fire", true)) else 0.0)
 	out.append(clampf(float(combat.get("cooldown_remaining", 0.0)) / 4.0, 0.0, 1.0))
-	# 部位血量归一化：分母用裁判的满血值，缺省按 100/55/70
-	out.append(clampf(float(combat.get("hull", 100.0)) / 100.0, 0.0, 1.0))
-	out.append(clampf(float(combat.get("turret", 55.0)) / 55.0, 0.0, 1.0))
-	out.append(clampf(float(combat.get("track", 70.0)) / 70.0, 0.0, 1.0))
+	# 部位血量归一化：分母直接取裁判规则，规则改了这里自动跟着变
+	var rules := _limits()
+	out.append(clampf(float(combat.get("hull", rules.hull_hp)) / maxf(rules.hull_hp, 1.0), 0.0, 1.0))
+	out.append(clampf(float(combat.get("turret", rules.turret_hp)) / maxf(rules.turret_hp, 1.0), 0.0, 1.0))
+	out.append(clampf(float(combat.get("track", rules.track_hp)) / maxf(rules.track_hp, 1.0), 0.0, 1.0))
 
 	for r in (obs.get("rays", []) as Array):
 		out.append(float(r))

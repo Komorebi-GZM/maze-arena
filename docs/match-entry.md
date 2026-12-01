@@ -261,7 +261,13 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 - **SB3 / ml-agents / godot-rl**：`tank/rl/tank_agent_adapter.gd` 提供同名方法，
   映射表与 Python 侧胶水见 [强化学习桥接](rl-bridge.md)。
 - **批量评测比训练更快**：`match` 模式用 `--fixed-fps` 关掉实时同步，
-  20 s 对局 ≈ 0.7 s 墙钟。要跑参数网格，循环调 `bash tools/launch.sh match` 即可。
+  20 s 对局 ≈ 0.7 s 墙钟。不用写循环，直接用现成的：
+
+```bash
+python3 examples/rl/evaluate.py --config teams/mytank/match.json --seeds 1-20 --out eval.json
+```
+
+  它逐局调 `launch.sh match`，汇总每队胜率/击杀/伤害/场均存活，可直接当黑盒优化的适应度函数。
 
 ---
 

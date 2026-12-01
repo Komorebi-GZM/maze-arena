@@ -28,6 +28,8 @@ const ACTION_NAMES: Array[String] = ["throttle", "steer", "turret", "fire"]
 @export var reward_death := -1.0
 @export var reward_step_penalty := -0.001
 @export var reward_violation := -0.2
+## 截断时仍存活给的收尾奖励（默认 0：不额外鼓励"苟到时间结束"）
+@export var reward_truncation_bonus := 0.0
 
 var arena: ArenaMain
 var agent: TankAgent
@@ -46,6 +48,9 @@ var _violations := 0
 var _pending_violations := 0
 var _episode_reward := 0.0
 var _episode_time := 0.0
+var _opponent_spec: TankSpec
+var _last_terminated := false
+var _last_truncated := false
 
 func configure(arena_ref: ArenaMain, spec: TankSpec, team := 0, spawn_index := 0,
 		opponent_spec: TankSpec = null) -> void:
@@ -57,6 +62,7 @@ func configure(arena_ref: ArenaMain, spec: TankSpec, team := 0, spawn_index := 0
 	director = arena.get_node_or_null("Combat") as CombatDirector
 	if director == null:
 		director = get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	_opponent_spec = opponent_spec
 	agent = _spawn_agent(spec, team, _spawn_index)
 	if opponent_spec != null:
 		opponent = _spawn_agent(opponent_spec, (team + 2) % 4, _opponent_index)
@@ -82,7 +88,9 @@ func to_action(raw) -> Dictionary:
 
 ## ================= gym 接口 =================
 
-func reset() -> Dictionary:
+## seed_value >= 0 且与当前地图不同 → 换一张图重开（地图随机化）。
+## 换图会重建车体：旧车被场地登记过，直接复用会留在旧迷宫里。
+func reset(seed_value: int = -1) -> Dictionary:
 	steps = 0
 	done = false
 	episode += 1
@@ -91,6 +99,14 @@ func reset() -> Dictionary:
 	_pending_violations = 0
 	_episode_reward = 0.0
 	_episode_time = 0.0
+	_last_terminated = false
+	_last_truncated = false
+	if seed_value >= 0 and arena != null and int(arena.rng_seed) != seed_value:
+		_dispose_agents()
+		arena.regenerate(seed_value)
+		agent = _spawn_agent(_spec, _team, _spawn_index)
+		if _opponent_spec != null:
+			opponent = _spawn_agent(_opponent_spec, (_team + 2) % 4, _opponent_index)
 	if not _agent_ready():
 		agent = _spawn_agent(_spec, _team, _spawn_index)
 	if not _agent_ready():
@@ -114,10 +130,12 @@ func reset() -> Dictionary:
 ## 异步：等 action_repeat 个物理帧后返回 (obs, reward, terminated, truncated, info)
 func step(raw_action) -> Dictionary:
 	if not _agent_ready() or done:
+		# 已经结束的 episode 再 step：原样回报上一次的结束原因，
+		# 不能把"截断"也报成 terminated（SB3 会把截断当终止，自举目标就错了）
 		return {
 			"observation": agent.observation_vector() if _agent_ready() else PackedFloat32Array(),
-			"reward": 0.0, "terminated": true, "truncated": false, "done": true,
-			"info": info(),
+			"reward": 0.0, "terminated": _last_terminated, "truncated": _last_truncated,
+			"done": true, "info": info(),
 		}
 	agent.apply_external_action(raw_action)
 	var reward := 0.0
@@ -134,7 +152,12 @@ func step(raw_action) -> Dictionary:
 
 	var terminated := not is_instance_valid(agent) or not agent.is_alive()
 	var truncated := (not terminated) and (steps >= max_steps or _episode_time >= time_limit_sec)
+	if truncated:
+		reward += reward_truncation_bonus
+		_episode_reward += reward_truncation_bonus
 	done = terminated or truncated
+	_last_terminated = terminated
+	_last_truncated = truncated
 	var transition := {
 		"observation": agent.observation_vector(),
 		"reward": snappedf(reward, 0.0001),
@@ -173,6 +196,16 @@ func info() -> Dictionary:
 		d["opponent_alive"] = bool(os.get("alive", false))
 		d["opponent_hull"] = float(os.get("hull", 0.0))
 	return d
+
+func _dispose_agents() -> void:
+	for unit in [agent, opponent]:
+		var node := unit as Node
+		if node != null and is_instance_valid(node):
+			if node.get_parent() != null:
+				node.get_parent().remove_child(node)
+			node.queue_free()
+	agent = null
+	opponent = null
 
 func close() -> void:
 	for unit in [agent, opponent]:

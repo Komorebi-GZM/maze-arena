@@ -520,6 +520,30 @@ func _test_env() -> void:
 	t = await env.step([0.0, 0.0, 0.0, 0.0])
 	check(bool(t["truncated"]) and not bool(t["terminated"]), "达到 max_steps 时 truncated 而非 terminated")
 	check(bool(t["done"]), "done 是 terminated/truncated 的合并（godot-rl 只要一个 bool）")
+
+	# 结束之后再 step：必须原样回报"截断"，不能改口说成 terminated
+	var t2: Dictionary = await env.step([0.0, 0.0, 0.0, 0.0])
+	check(bool(t2["truncated"]) and not bool(t2["terminated"]), "结束后再 step 仍报 truncated（不篡改结束原因）")
+
+	# 截断收尾奖励：默认 0，开了之后要加进去
+	env.reward_truncation_bonus = 0.5
+	env.max_steps = 1
+	env.reset()
+	var t3: Dictionary = await env.step([0.0, 0.0, 0.0, 0.0])
+	check(bool(t3["truncated"]) and float(t3["reward"]) > 0.4,
+		"截断收尾奖励生效（reward=%.3f）" % float(t3["reward"]))
+	env.reward_truncation_bonus = 0.0
+
+	# 地图随机化：reset(seed) 换图并重建车体
+	var hash_before := env.arena.grid.hash()
+	env.max_steps = 600
+	env.reset(999)
+	var hash_after := env.arena.grid.hash()
+	check(int(env.arena.rng_seed) == 999, "reset(seed) 换了地图种子")
+	check(hash_after != hash_before, "换图后网格哈希变化")
+	check(env.agent != null and env.agent.is_alive(), "换图后车体重新出厂并存活")
+	check(int(env.director.get_unit_count()) >= 1, "换图后仍在裁判处登记")
+	check(env.agent.global_position.distance_to(Vector3.ZERO) > 1.0, "出生点在新图边缘")
 	env.close()
 	await _teardown(arena)
 
@@ -637,3 +661,6 @@ func _test_baseline_consistency() -> void:
 	check(spec.max_speed <= TankLimits.MAX_SPEED and base.turn_rate_fast <= spec.turn_rate,
 		"基线本身不违反裁判上限，且满速转向弱于原地转向")
 	check(spec.get("sensor_refresh_hz") == null, "未接线的 sensor_refresh_hz 已从参数表移除（不留死字段）")
+	var weird := TankSpec.new()
+	weird.role = "my_custom_role"
+	check(_has_prefix(weird.violations(), "身份: role"), "自造 role 被拒（否则可绕过公平审计）")

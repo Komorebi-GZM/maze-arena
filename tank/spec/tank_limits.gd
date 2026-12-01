@@ -46,6 +46,8 @@ const AUDIT_HIGH := 1.55
 const AUDIT_MIN_SAMPLES := 4
 
 const DIMS: Array[String] = ["firepower", "mobility", "protection"]
+## 角色决定公平审计的分组。允许自造角色 = 允许绕过审计（四队各报一个角色就没人被比较）
+const ALLOWED_ROLES: Array[String] = ["light", "medium", "heavy"]
 
 ## 三维分数。锚点是"这个维度从多烂到多好"，不随版本变动时应保持稳定，否则历史录像不可比。
 static func scores(spec: TankSpec) -> Dictionary:
@@ -118,6 +120,9 @@ static func violations(spec: TankSpec) -> Array[String]:
 		var floor_sec := WeaponTable.cooldown_of(spec.primary_weapon)
 		if spec.reload_sec < floor_sec - 0.0001:
 			out.append("武器: 装填 %.2f s 快于武器表冷却 %.2f s（自定射速无效）" % [spec.reload_sec, floor_sec])
+
+	if not ALLOWED_ROLES.has(spec.role):
+		out.append("身份: role=%s 不在 %s（角色决定审计分组，不能自造）" % [spec.role, str(ALLOWED_ROLES)])
 
 	# R1/R2/R3 三维预算
 	var s := scores(spec)

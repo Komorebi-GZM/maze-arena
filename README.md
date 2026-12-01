@@ -195,12 +195,13 @@ bash tools/launch.sh match --config=teams/example/match.json --out=result.json
 ## 自检
 
 ```bash
-bash tools/launch.sh test        # 等价于 bash tools/run_tests.sh
+bash tools/launch.sh test        # 四套断言
+bash tools/ci.sh                 # CI 一键：断言 + 清单确定性 + 提交自查 + 冒烟对局（约 7 s）
 ```
 
 先 `--import` 注册 `class_name`，再 headless 跑三套断言，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
 
-覆盖内容（竞技场 132 + 对抗规则 57 + 坦克骨架 158 + 比赛层 45 = 392 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、裁判侧强制校验（超远感知/超速/超预算/出生槽端到端）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名、友军伤害与攻击者归属、比赛配置/槽位映射/部署自查/计分/排名/平局**。
+覆盖内容（竞技场 132 + 对抗规则 57 + 坦克骨架 166 + 比赛层 45 = 400 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、裁判侧强制校验（超远感知/超速/超预算/出生槽端到端）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名、友军伤害与攻击者归属、比赛配置/槽位映射/部署自查/计分/排名/平局**。
 
 脚手架本身有两道防假绿闸：每套测试结束打印 `SUITE_DONE`（缺它 = 进程被掐断），
 以及"汇总项数 == 实际 PASS/FAIL 行数"（抓"汇总先打印、断言后跑"的协程漏 await）。
@@ -219,6 +220,7 @@ tank/control/   tank_agent.gd  tank_sensors.gd  tank_mover.gd  tank_control.gd�
 tank/rl/        tank_env.gd  tank_agent_adapter.gd（gym / godot-rl / ml-agents）
 match/          match_config.gd  match_runner.gd（比赛配置、装配、计时、记分）
 teams/          _template/（模板）example/（可跑示例）<队名>/（各队提交物）
+examples/rl/    evaluate.py（多种子批量评测，无需 socket / SB3）
 tools/          tests.gd  combat_tests.gd  tank_tests.gd  match_tests.gd  arena_cli.gd  match_cli.gd  launch.sh  run_tests.sh
 docs/           arena-entry-spec.md  arena-launch.md  match-entry.md  tank-skeleton.md  rl-bridge.md  references.md
 ```
