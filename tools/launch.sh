@@ -20,10 +20,19 @@ if [ ! -x "$GODOT" ] && ! command -v "$GODOT" >/dev/null 2>&1; then
 fi
 
 # 首次运行（或清过 .godot）需要先 import，否则 class_name 全局类不可用。
+# 冷导入要处理 32 MB 的 2K 贴图与 HDRI，实测约 5 分钟，只需一次。
+# 想跳过（确认缓存已存在时）：MAZE_ARENA_SKIP_IMPORT=1
 ensure_import() {
+	if [ "${MAZE_ARENA_SKIP_IMPORT:-0}" = "1" ]; then
+		return 0
+	fi
 	if [ ! -f .godot/global_script_class_cache.cfg ]; then
-		echo "首次运行：导入资源…"
+		local t0 t1
+		t0=$(date +%s)
+		echo "首次运行：导入资源（约 5 分钟，只需一次；之后是秒级）…"
 		"$GODOT" --headless --path . --import >/dev/null 2>&1
+		t1=$(date +%s)
+		echo "导入完成，用时 $((t1 - t0)) s"
 	fi
 }
 

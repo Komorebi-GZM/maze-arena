@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _test_control()
 	await _test_env()
 	await _test_adapter()
+	await _test_fairness_enforcement()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -558,4 +559,62 @@ func _test_adapter() -> void:
 	adapter.on_episode_begin()
 	check(not adapter.episode_done(), "on_episode_begin 复位 episode")
 	env.close()
+	await _teardown(arena)
+
+func _test_fairness_enforcement() -> void:
+	suite("公平性由场地强制（不靠队伍自觉）")
+	var arena := _make_arena(4321)
+	await get_tree().process_frame
+	var director: CombatDirector = get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	check(director != null, "取得裁判")
+
+	var ok_agent := TankAgent.new()
+	ok_agent.spec = TankSpec.new()
+	arena.add_child(ok_agent)
+	check(bool(director.register_unit(ok_agent, 0)["ok"]), "合规坦克可以登记")
+
+	# 最容易被忽略的漏洞：感知距离不进裁判结算，若不在此拦截就是"调大就变强"
+	var peeker := TankAgent.new()
+	var peeker_spec := TankSpec.new()
+	peeker_spec.sensor_range = 500.0
+	peeker.spec = peeker_spec
+	arena.add_child(peeker)
+	var r1 := director.register_unit(peeker, 0)
+	check(not bool(r1["ok"]), "超远感知被裁判拒绝")
+	check(str(r1.get("reason", "")).begins_with("规则违规"), "拒绝原因标明规则违规: %s" % str(r1.get("reason", "")))
+
+	var speeder := TankAgent.new()
+	var speeder_spec := TankSpec.new()
+	speeder_spec.max_speed = 30.0
+	speeder.spec = speeder_spec
+	arena.add_child(speeder)
+	check(not bool(director.register_unit(speeder, 1)["ok"]), "超速被裁判拒绝")
+
+	var monster := TankAgent.new()
+	var monster_spec := TankSpec.new()
+	monster_spec.hull_hp = 900.0
+	monster_spec.front_mm = 900.0
+	monster_spec.damage = 900.0
+	monster.spec = monster_spec
+	arena.add_child(monster)
+	check(not bool(director.register_unit(monster, 2)["ok"]), "超预算被裁判拒绝")
+
+	# 端到端：即使队伍从不调用 violations()，出生槽部署也会被拦
+	var slot := SpawnSlot.new()
+	slot.team_index = 0
+	slot.name = "FairnessSlot"
+	slot.transform = Transform3D.IDENTITY
+	arena.add_child(slot)
+	var bad := TankAgent.new()
+	bad.name = "IllegalTank"
+	var bad_spec := TankSpec.new()
+	bad_spec.sensor_range = 500.0
+	bad.spec = bad_spec
+	var packed := PackedScene.new()
+	check(int(packed.pack(bad)) == OK, "把非法坦克打成一个场景")
+	bad.free()
+	slot.entry_scene = packed
+	check(slot.deploy() == null, "出生槽拒绝部署非法参数的坦克")
+	check(slot.deployed_unit == null, "被拒后槽位仍为空")
+
 	await _teardown(arena)

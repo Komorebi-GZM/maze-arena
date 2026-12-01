@@ -80,6 +80,10 @@ func observation_size() -> int:
 
 ## ================= 裁判交互 =================
 
+## 参数快照：裁判据此做公平性校验（四队不许自己声明"我合规"）。
+func get_spec_for_referee() -> TankSpec:
+	return spec
+
 func combat_state() -> Dictionary:
 	var director := get_tree().get_first_node_in_group(CombatDirector.GROUP) if is_inside_tree() else null
 	if director == null:

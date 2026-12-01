@@ -151,10 +151,14 @@ combat.get_unit_state(self)                                # {alive, hull, turre
 默认车 ≈ 火力 27.8 / 机动 33.2 / 防护 36.0 = 97 分，是合规基线。
 `TankLimits.audit()` 另给组织者一份"同 role 中位数比值带"体检（`<0.65` / `>1.55`，样本 <4 不判）。
 
+公平不是靠自觉：`CombatDirector.register_unit()` 会向单位要参数快照并按上面的契约强制校验，
+非法参数**直接拒绝部署**——`sensor_range` 这类不进裁判结算的字段尤其需要这道闸。
+
 强化学习已留好位置：`tank/rl/tank_env.gd` 提供 gym 语义的 `reset()/step()`，
 `tank_agent_adapter.gd` 同时提供 godot-rl 与 ml-agents 的方法名，**不把任何插件变成依赖**。
 
-详见 **[坦克参数骨架](docs/tank-skeleton.md)** 与 **[强化学习桥接](docs/rl-bridge.md)**。
+详见 **[坦克参数骨架](docs/tank-skeleton.md)**、**[强化学习桥接](docs/rl-bridge.md)**，
+以及逐条登记出处的 **[参考来源](docs/references.md)**。
 
 ## 自检
 
@@ -164,7 +168,7 @@ bash tools/launch.sh test        # 等价于 bash tools/run_tests.sh
 
 先 `--import` 注册 `class_name`，再 headless 跑三套断言，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
 
-覆盖内容（竞技场 132 项 + 对抗规则 45 项 + 坦克骨架 143 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名**。
+覆盖内容（竞技场 132 项 + 对抗规则 45 项 + 坦克骨架 152 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**、**公平契约（预算/交换律/硬上限/审计带）、裁判侧强制校验（超远感知/超速/超预算/出生槽端到端）、模型装配与部位声明、感知与运动、gym 五元组与三套框架命名**。
 
 ## 目录
 
@@ -179,7 +183,7 @@ tank/build/     tank_model_builder.gd（模型构建缝）
 tank/control/   tank_agent.gd  tank_sensors.gd  tank_mover.gd  tank_control.gd（作战逻辑缝）
 tank/rl/        tank_env.gd  tank_agent_adapter.gd（gym / godot-rl / ml-agents）
 tools/          tests.gd  combat_tests.gd  tank_tests.gd  arena_cli.gd  launch.sh  run_tests.sh
-docs/           arena-entry-spec.md  arena-launch.md  tank-skeleton.md  rl-bridge.md  superpowers/
+docs/           arena-entry-spec.md  arena-launch.md  tank-skeleton.md  rl-bridge.md  references.md  superpowers/
 ```
 
 ## 碰撞层

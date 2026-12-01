@@ -11,6 +11,19 @@ bash tools/launch.sh test                     # 跑全部 headless 断言
 
 引擎不在默认路径时用 `GODOT=/path/to/Godot bash tools/launch.sh …`。
 
+## 0. 首次运行
+
+克隆后第一次跑会先自动 `--import`（注册 `class_name` 并把 2K 贴图导入为引擎格式）。
+实测**冷导入约 5 分钟**（32 MB JPEG + HDRI → VRAM 压缩），只需一次；之后所有命令都是秒级：
+
+```
+首次运行：导入资源（约 5 分钟，只需一次；之后是秒级）…
+导入完成，用时 304 s
+arena seed=42 open=313 walls=312
+```
+
+确认缓存已存在、想省掉检查时用 `MAZE_ARENA_SKIP_IMPORT=1`。
+
 ## 1. 为什么要有清单
 
 四支队伍拿到的必须是**同一张图**。地形由 seed 决定，但"同一个 seed" 需要可验证：清单里的

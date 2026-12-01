@@ -32,6 +32,14 @@ func configure(grid: MazeGrid, config: MazeConfig) -> void:
 func register_unit(unit: Node3D, team: int) -> Dictionary:
 	if not is_instance_valid(unit):
 		return {"ok": false, "reason": "invalid_unit"}
+	# 公平性由场地强制，而不是靠队伍自觉：只要单位带参数快照，就按 TankLimits 校验。
+	# 感知距离/射线数这类不进裁判结算的字段，如果不在这里拦，就是"调大就变强"的免费午餐。
+	if unit.has_method("get_spec_for_referee"):
+		var snap = unit.call("get_spec_for_referee")
+		if snap is TankSpec:
+			var problems: Array = (snap as TankSpec).violations()
+			if not problems.is_empty():
+				return {"ok": false, "reason": "规则违规: %s" % ", ".join(PackedStringArray(problems))}
 	var box := DeploymentValidator.local_aabb(unit)
 	var parts = HitZones.read_parts(unit)
 	var zone_source := HitZones.SOURCE_GEOMETRY

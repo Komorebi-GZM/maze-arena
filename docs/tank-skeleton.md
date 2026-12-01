@@ -85,6 +85,11 @@ func _decide(obs: Dictionary) -> Dictionary:
 三维分数的归一化锚点写在 `TankLimits.scores()` 里（每个字段从"多烂"到"多好"的线性映射）。
 默认车 ≈ **火力 27.8 / 机动 33.2 / 防护 36.0 = 97.0 分**，是合规的基线。
 
+**执法点在哪**：不是靠队伍自己调用 `spec.violations()`。`CombatDirector.register_unit()` 会向单位要
+`get_spec_for_referee()` 快照并强制校验，非法参数**直接拒绝部署**（`SpawnSlot` 打印原因并丢弃实例）。
+这条是公平的技术保证——尤其是 `sensor_range`/`sensor_rays` 这类不进裁判结算的字段，
+如果只在队伍侧校验，就变成"调大就变强"的免费午餐。
+
 此外 `TankLimits.audit(specs)` 给组织者用：同一 `role` 内按中位数比值带
 （`< 0.65` 或 `> 1.55`，样本 < 4 不判）找掉队者与超标者。**这是"相对公平"，和上面的"绝对预算"互补**。
 
@@ -94,6 +99,7 @@ func _decide(obs: Dictionary) -> Dictionary:
 
 | 参数 | 今天 | 说明 |
 |---|---|---|
+| 全部参数（R1–R5） | ✅ 裁判在**登记时**强制校验，非法即拒绝部署 | `CombatDirector.register_unit` → `get_spec_for_referee()` |
 | 包围盒 / 原点 / 碰撞层 | ✅ 裁判拒绝部署 | `DeploymentValidator` |
 | `max_speed` | ✅ 裁判每帧钳制 ≤ 14，`TankMover` 按 spec 自限 | 双层保险 |
 | `turret_rate` / `turn_rate` / `accel` | ✅ `TankMover` 执行 | 超上限由 R4 拦在参数校验 |
