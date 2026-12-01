@@ -1,13 +1,13 @@
-{
+{"# path": "teams/alpha/match.json",
   "schema": 1,
   "seed": 0,
-  "duration_sec": 60,
+  "duration_sec": 90,
   "maze": {
-    "size": 21
+    "size": 25
   },
   "rules": {
-    "rounds": 1,
-    "round_sec": 60,
+    "rounds": 3,
+    "round_sec": 90,
     "capture_sec": 4,
     "hold_break_credit": 0.25,
     "tiebreak_enabled": true,
