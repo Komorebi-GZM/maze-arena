@@ -4,6 +4,8 @@ extends Marker3D
 @export var team_index: int = 0
 ## 外部单位场景：由接入方在编辑器里拖入，场地代码不硬编码任何外部路径。
 @export var entry_scene: PackedScene
+## 当前部署在该槽的单位实例（未部署/已被销毁时为 null）。只读，供清单与复盘查询。
+var deployed_unit: Node3D = null
 
 ## 尝试部署；成功返回实例，失败返回 null 并打印全部拒绝原因。
 func deploy() -> Node3D:
@@ -38,4 +40,5 @@ func deploy() -> Node3D:
 			instance.free()
 			return null
 	print("SpawnSlot(team %d): 已部署 %s（尺寸 %s）" % [team_index, instance.name, str(result["size"])])
+	deployed_unit = instance
 	return instance

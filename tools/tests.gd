@@ -38,9 +38,87 @@ func _ready() -> void:
 	await test_regenerate_stability()
 	await test_injection_and_layout()
 	test_shape_types_and_offtree()
+	test_manifest_and_overrides()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
+
+# ---------- 场地交付入口 ----------
+
+func test_manifest_and_overrides() -> void:
+	suite("场地交付入口（参数解析 / 清单 / 确定性）")
+
+	var parsed := ArenaCli.parse_args(PackedStringArray([
+		"--seed=7", "--json=/tmp/x.json", "positional", "--strict"]))
+	check(str(parsed.get("seed", "")) == "7", "parse_args 解析 --k=v")
+	check(str(parsed.get("json", "")) == "/tmp/x.json", "parse_args 保留 = 之后的内容（路径斜杠不丢）")
+	check(str(parsed.get("strict", "")) == "1", "parse_args 裸开关记为 \"1\"")
+	check(not parsed.has("positional"), "非 -- 开头的参数被忽略")
+	check(ArenaCli.parse_args(PackedStringArray(["--seed=1=2"])).get("seed", "") == "1=2",
+		"parse_args 只按第一个 = 切分")
+
+	var fired: Array = []
+	var arena: ArenaMain = load("res://arena/scene/main.tscn").instantiate() as ArenaMain
+	arena.arena_generated.connect(func(i: Dictionary) -> void: fired.append(i))
+	arena.apply_overrides({"seed": 424242, "size": 15, "units_per_team": 2})
+	add_child(arena)
+	check(fired.size() == 1, "入树即生成并广播 arena_generated")
+
+	var info: Dictionary = arena.describe()
+	var grid_info: Dictionary = info["grid"]
+	var world_info: Dictionary = info["world"]
+	check(int(info["seed"]) == 424242, "覆盖 seed 生效")
+	check(int(grid_info["width"]) == 15 and int(grid_info["height"]) == 15, "覆盖 size 生效")
+	check(int(world_info["units_per_team"]) == 2, "覆盖 units_per_team 生效")
+	check(int(grid_info["open_cells"]) + int(grid_info["wall_cells"]) == 225, "开放格+墙格 = 格数")
+
+	var spawns: Array = info["spawns"]
+	check(spawns.size() == 12, "清单给出 12 个出生位")
+	var s0: Dictionary = spawns[0]
+	var pos0: Array = s0["position"]
+	var fwd0: Array = s0["forward"]
+	check(pos0.size() == 3, "出生位坐标是 3 个浮点（无 Vector3 泄漏）")
+	var fwd := Vector3(fwd0[0], fwd0[1], fwd0[2])
+	check(absf(fwd.length() - 1.0) < 0.001, "出生朝向是单位向量")
+	var outward := Vector3(pos0[0], 0.0, pos0[2]).normalized()
+	check(fwd.dot(outward) < -0.9, "出生朝向指向地图中心")
+	check(int(s0["team"]) == 0 and int(s0["slot"]) == 0, "出生位带队伍/槽位编号")
+
+	var slot_rows: Array = info["slots"]
+	var slot0: Dictionary = slot_rows[0]
+	check(slot_rows.size() == 12, "槽位清单 12 条")
+	check(not bool(slot0["deployed"]) and not bool(slot0["has_scene"]), "未注入场景时槽位未部署")
+
+	var rules_info: Dictionary = info["rules"]
+	check(is_equal_approx(float(rules_info["hull_hp"]), 100.0), "清单带全局规则数字")
+	check((rules_info["weapons"] as Dictionary).has("ap"), "清单带武器表")
+	check((info["chassis_baseline"] as Dictionary).has("turn_rate_static"), "清单带车体基线")
+
+	var as_text := JSON.stringify(info)
+	var rt = JSON.parse_string(as_text)
+	check(rt is Dictionary and int(rt["schema"]) == ArenaMain.MANIFEST_SCHEMA,
+		"清单可 JSON 往返（无不可序列化对象）")
+	check((as_text as String).find("Vector3") < 0, "清单文本里不出现 Vector3")
+
+	# 确定性：同 seed 的另一个实例必须得到同一张图
+	var same: ArenaMain = load("res://arena/scene/main.tscn").instantiate() as ArenaMain
+	same.apply_overrides({"seed": 424242, "size": 15})
+	add_child(same)
+	var same_grid: Dictionary = same.describe()["grid"]
+	check(str(same_grid["hash"]) == str(grid_info["hash"]), "同 seed 两个实例得到同一张图")
+	same.regenerate(99)
+	var re_grid: Dictionary = same.describe()["grid"]
+	check(str(re_grid["hash"]) != str(grid_info["hash"]), "regenerate 换 seed 换图")
+	check(int(same.describe()["seed"]) == 99, "清单 seed 跟随 regenerate")
+
+	# 规范化：越界参数被夹回契约，而不是静默产出怪图
+	var clamped: ArenaMain = load("res://arena/scene/main.tscn").instantiate() as ArenaMain
+	clamped.apply_overrides({"seed": 5, "size": 4, "units_per_team": 9})
+	add_child(clamped)
+	var ci: Dictionary = clamped.describe()
+	check(int((ci["grid"] as Dictionary)["width"]) == 9, "size=4 被规范化为 9")
+	check(int((ci["world"] as Dictionary)["units_per_team"]) == 3, "units_per_team=9 被夹到 3")
+
 
 func test_config() -> void:
 	suite("MazeConfig.normalized")

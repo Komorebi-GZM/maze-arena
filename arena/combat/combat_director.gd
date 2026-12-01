@@ -62,6 +62,10 @@ func clear_protection(unit: Node3D) -> void:
 	if st != null:
 		st.spawn_protect_until = _now
 
+## 当前登记在册的单位数（阵亡/销毁的单位会即时摘除）。
+func get_unit_count() -> int:
+	return _units.size()
+
 func get_unit_state(unit: Node3D) -> Dictionary:
 	var st = _state_of(unit)
 	if st == null:

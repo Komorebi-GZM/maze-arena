@@ -25,17 +25,24 @@
 
 ## 启动入口
 
-官方入口是仓库根目录的 **`res://main.tscn`**（转发到 `res://arena/scene/main.tscn`），已写入 `project.godot` 的 `run/main_scene`。
+统一入口脚本 `tools/launch.sh`，三种交付方式：
 
 ```bash
-# 1) 直接启动（等价于编辑器 F5）
-/Applications/Godot.app/Contents/MacOS/Godot --path .
-
-# 2) 显式指定入口
-/Applications/Godot.app/Contents/MacOS/Godot --path . res://main.tscn
-
-# 3) 编辑器：用 Godot 打开本目录，按 F5
+bash tools/launch.sh                            # 图形启动（Godot --path .）
+bash tools/launch.sh headless --seed=42         # 无头生成 + 机器可读清单
+bash tools/launch.sh test                       # 全部 headless 断言
 ```
+
+底层官方入口仍是仓库根目录的 **`res://main.tscn`**（转发到 `res://arena/scene/main.tscn`），已写入 `project.godot` 的 `run/main_scene`；编辑器打开本目录按 F5 即可。
+
+```bash
+# 无头清单（同 seed 必得同图，含出生点/边界/规则数字，可直接给四队）
+bash tools/launch.sh headless --seed=42 --json=/tmp/arena.json
+# 只有单位全部通过校验才退出 0（CI 用）
+bash tools/launch.sh headless --seed=42 --strict --quiet
+```
+
+详细参数、清单字段、退出码与复现性见 **[docs/arena-launch.md](docs/arena-launch.md)**。
 
 启动成功会打印一行 `arena seed=<种子> open=<通路格数> walls=<墙块数>`。
 
@@ -122,12 +129,12 @@ combat.get_unit_state(self)                                # {alive, hull, turre
 ## 自检
 
 ```bash
-bash tools/run_tests.sh
+bash tools/launch.sh test        # 等价于 bash tools/run_tests.sh
 ```
 
-先 `--import` 注册 `class_name`，再 headless 跑 `tools/tests.tscn`，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
+先 `--import` 注册 `class_name`，再 headless 跑三套断言，最后校验 `0 failed` 且无 `SCRIPT ERROR`，退出码 0/1。
 
-覆盖内容（竞技场 105 项 + 对抗规则 45 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言。
+覆盖内容（竞技场 132 项 + 对抗规则 45 项）：配置规范化与契约、网格边界、四重对称（含 plaza/base_size 变体）、连通性、确定性、120 个种子的死胡同占比、12 个出生点、碰撞体位置与墙格一致、主场景装配与槽位命名稳定、注入通道端到端、部署校验（超长/超宽/离地/层错/误占层1/退化包围盒/奇异缩放/网格超限/disabled 形状/离树/5 种形状）、2000 节点性能、相机取景、重复生成无泄漏、`arena/` 解耦断言、**交付入口（参数解析 / 清单 JSON 往返 / 覆盖与规范化 / 同 seed 同图）**。
 
 ## 目录
 

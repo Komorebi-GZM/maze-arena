@@ -62,5 +62,7 @@ func hash() -> String:
 	for c in spawn_cells:
 		spawn_bytes.append(c.x)
 		spawn_bytes.append(c.y)
-	ctx.update(spawn_bytes.to_byte_array())
+	# 空缓冲喂给 HashingContext 会打一条引擎错误（哈希本身不变），先挡掉保持日志干净。
+	if spawn_bytes.size() > 0:
+		ctx.update(spawn_bytes.to_byte_array())
 	return ctx.finish().hex_encode()

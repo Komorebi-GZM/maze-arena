@@ -2,6 +2,11 @@ class_name ArenaMain
 extends Node3D
 
 const HDRI_PATH := "res://assets/env/wasteland_clouds_1k.hdr"
+## 场地清单格式版本：字段增删改时自增，工具侧据此拒绝解析旧清单。
+const MANIFEST_SCHEMA := 1
+
+## 场地生成完成（工具/CI/回合层订阅用）。坦克不要依赖它拿地图数据。
+signal arena_generated(info: Dictionary)
 
 @export var config: MazeConfig
 ## 四队注入通道：按 slot 顺序放 12 个场景（team0 的 3 个槽在最前）。
@@ -17,6 +22,9 @@ var slots: Array[SpawnSlot] = []
 var materials: ArenaMaterials
 var combat: CombatDirector
 var rng_seed: int = 0
+var units_deployed: int = 0
+var units_rejected: int = 0
+var last_info: Dictionary = {}
 
 func _ready() -> void:
 	if config == null:
@@ -62,6 +70,126 @@ func regenerate(seed_value: int) -> void:
 	)
 	camera_rig.fit_to(bounds)
 	print("arena seed=%d open=%d walls=%d" % [rng_seed, grid.open_count(), builder.wall_collider_count()])
+	last_info = describe()
+	arena_generated.emit(last_info)
+
+## 命令行/CI 覆盖场地参数。必须在下一次生成前调用（_ready 之前，或 regenerate 之前）。
+## 只接受白名单键；未知名键**静默忽略**而不是报错——入口脚本不该因为多了个平台专有参数就失败。
+func apply_overrides(overrides: Dictionary) -> void:
+	if config == null:
+		config = MazeConfig.new()
+	if overrides.has("seed"):
+		config.seed_value = int(overrides["seed"])
+	if overrides.has("size"):
+		var s := int(overrides["size"])
+		config.width = s
+		config.height = s
+	if overrides.has("width"):
+		config.width = int(overrides["width"])
+	if overrides.has("height"):
+		config.height = int(overrides["height"])
+	if overrides.has("cell_size"):
+		config.cell_size = float(overrides["cell_size"])
+	if overrides.has("wall_height"):
+		config.wall_height = float(overrides["wall_height"])
+	if overrides.has("braid"):
+		config.braid_ratio = float(overrides["braid"])
+	if overrides.has("base_size"):
+		config.base_size = int(overrides["base_size"])
+	if overrides.has("plaza_size"):
+		config.plaza_size = int(overrides["plaza_size"])
+	if overrides.has("units_per_team"):
+		config.units_per_team = int(overrides["units_per_team"])
+
+## 场地清单：纯数据快照（可直接 JSON 序列化）。
+## 这是给工具/CI/回合层/复盘用的，**不是**坦克的输入通道——单位必须靠自己的传感器理解环境。
+func describe() -> Dictionary:
+	var cfg := config.normalized() if config != null else MazeConfig.new().normalized()
+	var spawns: Array = []
+	var slot_rows: Array = []
+	if grid != null:
+		var transforms := MazeBuilder.spawn_transforms(grid, cfg)
+		for i in transforms.size():
+			var tf: Transform3D = transforms[i]
+			var cell: Vector2i = grid.spawn_cells[i]
+			spawns.append({
+				"index": i,
+				"team": i / MazeGenerator.SLOTS_PER_TEAM,
+				"slot": i % MazeGenerator.SLOTS_PER_TEAM,
+				"cell": [cell.x, cell.y],
+				"position": _v3(tf.origin),
+				"forward": _v3(tf.basis.z.normalized()),
+			})
+	for i in slots.size():
+		var slot: SpawnSlot = slots[i]
+		var unit := slot.deployed_unit
+		slot_rows.append({
+			"team": slot.team_index,
+			"slot": i % MazeGenerator.SLOTS_PER_TEAM,
+			"has_scene": slot.entry_scene != null,
+			"deployed": is_instance_valid(unit),
+			"unit": str(unit.name) if is_instance_valid(unit) else "",
+		})
+	var r := CombatRules.new()
+	var c := ChassisBaseline.new()
+	return {
+		"schema": MANIFEST_SCHEMA,
+		"seed": rng_seed,
+		"grid": {
+			"width": grid.width if grid != null else 0,
+			"height": grid.height if grid != null else 0,
+			"open_cells": grid.open_count() if grid != null else 0,
+			"wall_cells": (grid.width * grid.height - grid.open_count()) if grid != null else 0,
+			"hash": grid.hash() if grid != null else "",
+		},
+		"world": {
+			"cell_size": cfg.cell_size,
+			"wall_height": cfg.wall_height,
+			"half_extent": (float(maxi(grid.width, grid.height)) * cfg.cell_size * 0.5) if grid != null else 0.0,
+			"units_per_team": cfg.units_per_team,
+			"braid_ratio": cfg.braid_ratio,
+			"base_size": cfg.base_size,
+			"plaza_size": cfg.plaza_size,
+		},
+		"spawns": spawns,
+		"slots": slot_rows,
+		"units": {
+			"deployed": units_deployed,
+			"rejected": units_rejected,
+			"registered": combat.get_unit_count() if combat != null else 0,
+		},
+		"rules": {
+			"hull_hp": r.hull_hp,
+			"turret_hp": r.turret_hp,
+			"track_hp": r.track_hp,
+			"hull_mult": r.hull_mult,
+			"turret_mult": r.turret_mult,
+			"track_mult": r.track_mult,
+			"angle_min_factor": r.angle_min_factor,
+			"spawn_protection_sec": r.spawn_protection_sec,
+			"max_speed_cap": r.max_speed_cap,
+			"max_height": r.max_height,
+			"max_step_per_tick": r.max_step_per_tick,
+			"max_fire_range": r.max_fire_range,
+			"track_speed_factor": r.track_speed_factor,
+			"track_turn_factor": r.track_turn_factor,
+			"weapons": WeaponTable.WEAPONS.duplicate(true),
+		},
+		"chassis_baseline": {
+			"max_speed": c.max_speed,
+			"accel": c.accel,
+			"brake": c.brake,
+			"coast_drag": c.coast_drag,
+			"reverse_speed": c.reverse_speed,
+			"turn_rate_static": c.turn_rate_static,
+			"turn_rate_fast": c.turn_rate_fast,
+			"mass": c.mass,
+		},
+	}
+
+static func _v3(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.0001), snappedf(v.y, 0.0001), snappedf(v.z, 0.0001)]
+
 
 func _place_slots() -> void:
 	for slot in slots:
@@ -71,8 +199,8 @@ func _place_slots() -> void:
 	slots.clear()
 	var transforms := MazeBuilder.spawn_transforms(grid, config)
 	var per := clampi(config.normalized().units_per_team, 1, 3)
-	var deployed := 0
-	var failed := 0
+	units_deployed = 0
+	units_rejected = 0
 	for i in transforms.size():
 		var slot := SpawnSlot.new()
 		slot.name = "SpawnSlot%02d" % i
@@ -84,11 +212,11 @@ func _place_slots() -> void:
 			slot.entry_scene = slot_scenes[i]
 		if slot.entry_scene != null and i % MazeGenerator.SLOTS_PER_TEAM < per:
 			if slot.deploy() != null:
-				deployed += 1
+				units_deployed += 1
 			else:
-				failed += 1
-	if deployed > 0 or failed > 0:
-		print("arena units: deployed=%d rejected=%d" % [deployed, failed])
+				units_rejected += 1
+	if units_deployed > 0 or units_rejected > 0:
+		print("arena units: deployed=%d rejected=%d" % [units_deployed, units_rejected])
 
 func _setup_environment() -> void:
 	var sun := DirectionalLight3D.new()
