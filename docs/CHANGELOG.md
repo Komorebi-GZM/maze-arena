@@ -1,5 +1,16 @@
 # 变更与存档
 
+## v0.2.1 — 2026-12-01（可训练版）
+
+- **复活**：`RespawnRule.delay(死亡时刻) -> 复活时长`，越靠后越快（8 s → 2 s）；
+  有队伍完全占领夺点后进入追分阶段，按 `respawn_instant_mode`（默认 `all`）秒复活
+- **随机地图**：`seed=0` 每场随机、`rules.maze_per_round` 每回合换图；实际种子写进结果
+- **训练桥**：`tools/rl_bridge.tscn`（TCP + 行分隔 JSON）+ `examples/rl/godot_env.py`（纯标准库）
+  实测 461 决策/秒、1842 物理帧/秒（约 30× 实时）
+- **训练脚本**：`train_ppo.py`（SB3）、`export_policy.py`（权重 → JSON）
+- **推理**：`tank/rl/mlp_policy.gd`（纯 GDScript 前向传播）+ `tools/launch.sh policy` 校验
+- 断言 518 项
+
 ## v0.2.0 — 2026-12-01（本轮收尾整合）
 
 这一版把"能打"补齐：交付入口、坦克骨架、RL 接口、比赛层、夺点与反杀。

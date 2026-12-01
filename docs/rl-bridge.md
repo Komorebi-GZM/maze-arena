@@ -194,6 +194,49 @@ godot --headless --path . --import
 **自博弈提示**：两队用同 `role`、同预算的 `TankSpec`，只允许差在 `TankLimits` 允许的交换空间内，
 否则"训练出来的强"其实是"参数给的多"。用 `TankLimits.audit()` 定期体检车队。
 
+## 6.0 训练桥（TCP + 行分隔 JSON，已经能跑）
+
+Python 侧不需要任何 ML 库就能连通；装 SB3 就能训练：
+
+```bash
+# 一条命令：自动拉 headless Godot + 连上 + 跑 200 步随机策略（连通性/吞吐自检）
+python3 examples/rl/godot_env.py 200
+# → 观测维度 33，动作 4 维，repeat=4
+# → 300 步 / 0.7 s ≈ 461 决策每秒、1842 物理帧每秒（本机实测，约 30× 实时）
+
+# 训练（需要 pip install stable-baselines3 gymnasium）
+python3 examples/rl/train_ppo.py --steps 200000 --out teams/alpha/ppo.zip \
+        --export teams/alpha/policy.json
+```
+
+协议（每行一个 JSON，`tools/rl_bridge.gd`）：
+
+| 方向 | 报文 |
+|---|---|
+| 客户端 → 桥 | `{"cmd":"reset","seed":0}` / `{"cmd":"step","action":[t,s,tur,fire]}` / `{"cmd":"close"}` |
+| 桥 → 客户端 | `{"obs":[...],"reward":0.0,"terminated":false,"truncated":false,"info":{...}}`（reset 只回 obs+info） |
+
+**训练好的模型怎么进比赛**：导出成 JSON 权重，用 `tank/rl/mlp_policy.gd`（纯 GDScript 前向传播）加载：
+
+```gdscript
+extends TankAgent
+var _policy := MLPPolicy.new()
+
+func _after_build() -> void:
+	_policy.load_json("res://teams/alpha/policy.json")
+
+func _decide(_obs: Dictionary) -> Dictionary:
+	return _policy.act(observation_vector())
+```
+
+导出：`python3 examples/rl/export_policy.py --from-sb3 ppo.zip --out policy.json`
+（也支持 `--from-json` / `--from-npz`，任何框架产出的权重都能转成这个格式）。
+约定每层过 `tanh`，最后一层就是动作压缩，与 SB3 的 squash 一致。
+
+**RTX 4060 Laptop（8 GB）建议**：这个任务的瓶颈是 CPU（Godot 单进程仿真），不是显存。
+两层 64 的 MLP 足够（观测 33 维、动作 4 维）；`n_steps=2048, batch=256, lr=3e-4, ent_coef=0.01`；
+20 万步大约十几分钟到半小时。想加吞吐就开多个桥进程（不同 `--port`），每个进程一台坦克。
+
 ## 6.1 批量评测（不需要 socket，已经能跑）
 
 黑盒优化（CMA-ES、随机搜索、参数网格）用它当适应度函数即可：

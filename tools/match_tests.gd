@@ -27,6 +27,8 @@ func _ready() -> void:
 	await _test_comeback()
 	await _test_hold_break()
 	await _test_tiebreak()
+	await _test_respawn()
+	await _test_random_maps()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
@@ -618,4 +620,94 @@ func _test_tiebreak() -> void:
 	check(after == 2, "加时后只剩每队 1 台（共 %d）" % after)
 
 	arena2.queue_free()
+	await get_tree().process_frame
+
+func _test_respawn() -> void:
+	suite("复活时长函数（死亡时刻 → 复活时长）")
+	check(is_equal_approx(RespawnRule.delay(0.0, 90.0, 8.0, 2.0), 8.0), "回合开始就死 → 等满 8 s")
+	check(is_equal_approx(RespawnRule.delay(90.0, 90.0, 8.0, 2.0), 2.0), "回合末尾才死 → 只等 2 s")
+	check(is_equal_approx(RespawnRule.delay(45.0, 90.0, 8.0, 2.0), 5.0), "中点 → 5 s（线性）")
+	check(RespawnRule.delay(10.0, 90.0, 8.0, 2.0) > RespawnRule.delay(80.0, 90.0, 8.0, 2.0),
+		"越靠后越快（单调）")
+	check(is_equal_approx(RespawnRule.delay(45.0, 90.0, 8.0, 2.0, true, "all"), 0.0),
+		"追分阶段 all → 秒复活")
+	check(is_equal_approx(RespawnRule.delay(45.0, 90.0, 8.0, 2.0, true, "trailing", true), 0.0),
+		"trailing 模式下落后方秒复活")
+	check(is_equal_approx(RespawnRule.delay(45.0, 90.0, 8.0, 2.0, true, "trailing", false), 5.0),
+		"trailing 模式下领先方仍按曲线等")
+
+	# 比赛层：死了要真的进队列、到点真的重新出厂
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene], 5.0, 15)
+	cfg.respawn_enabled = true
+	cfg.respawn_early = 8.0
+	cfg.respawn_late = 2.0
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+	runner._round_active = true
+	runner._round_limit = 60.0
+	runner._round_elapsed = 0.0
+
+	var slot: SpawnSlot = arena.slots[0]
+	var unit: Node3D = slot.deployed_unit
+	arena.combat.clear_protection(unit)          # 出生保护期内不掉血
+	var old_id := unit.get_instance_id()
+	for i in 5:
+		arena.combat.apply_damage(unit, Vector3(0.0, 0.9, 0.0), Vector3.FORWARD, Vector3.FORWARD, "ap")
+	check(runner._pending_respawns.size() == 1, "阵亡后进入复活队列")
+	check(absf(float((runner._pending_respawns[0] as Dictionary)["at"]) - 8.0) < 0.05,
+		"复活时刻 = 死亡时刻 0 + 8 s（实际 %.2f）" % float((runner._pending_respawns[0] as Dictionary)["at"]))
+	check(not is_instance_valid(slot.deployed_unit), "阵亡后槽位空出来")
+
+	runner._round_elapsed = 3.0
+	runner._process_respawns()
+	check(not is_instance_valid(slot.deployed_unit), "没到时间不复活")
+	runner._round_elapsed = 9.0
+	runner._process_respawns()
+	check(is_instance_valid(slot.deployed_unit), "到点复活")
+	check(slot.deployed_unit.get_instance_id() != old_id, "复活的是新实例")
+	check(int(runner._respawns) == 1, "统计了 1 次复活")
+
+	# 追分阶段：有队已占领 → 秒复活
+	runner._round_score[1] = 40.0
+	arena.objective.owner_team = 1
+	arena.objective.state = CapturePoint.STATE_HELD
+	var unit2: Node3D = slot.deployed_unit
+	arena.combat.clear_protection(unit2)
+	for i in 5:
+		arena.combat.apply_damage(unit2, Vector3(0.0, 0.9, 0.0), Vector3.FORWARD, Vector3.FORWARD, "ap")
+	runner._process_respawns()
+	check(is_instance_valid(slot.deployed_unit) and int(runner._respawns) == 2,
+		"追分阶段死亡后立刻复活")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+func _test_random_maps() -> void:
+	suite("地图随机生成（seed=0 → 随机，实际种子进结果）")
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene, scene, scene], 5.0, 15)
+	cfg.seed_value = 0
+	cfg.maze_per_round = true
+	cfg.rounds = 3
+	cfg.round_sec = 1.0
+	cfg.tiebreak_enabled = false
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+	var result := await runner.run()
+	var maps: Array = result["maps"]
+	check(maps.size() == 3, "3 个回合记录了 3 张地图（%d）" % maps.size())
+	check(int(result["seed_requested"]) == 0, "请求的种子是 0（=随机）")
+	check(int(result["seed"]) == int(maps[maps.size() - 1]), "结果里的 seed 是实际用到的最后一个")
+	check(maps[0] != maps[1] or maps[1] != maps[2], "每回合确实换了不同的图")
+
+	arena.queue_free()
 	await get_tree().process_frame

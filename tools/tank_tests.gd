@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _test_adapter()
 	await _test_fairness_enforcement()
 	_test_baseline_consistency()
+	_test_mlp_policy()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
@@ -690,3 +691,37 @@ func _test_baseline_consistency() -> void:
 	var weird := TankSpec.new()
 	weird.role = "my_custom_role"
 	check(_has_prefix(weird.violations(), "身份: role"), "自造 role 被拒（否则可绕过公平审计）")
+
+func _test_mlp_policy() -> void:
+	suite("训练好的网络搬进 Godot（MLPPolicy）")
+	var policy := MLPPolicy.new()
+	# 2 → 2(恒等) → 4，逐层 tanh：out = tanh(tanh(x))
+	var ok := policy.load_dict({
+		"obs_size": 2, "action_size": 4,
+		"layers": [
+			{"w": [[1.0, 0.0], [0.0, 1.0]], "b": [0.0, 0.0]},
+			{"w": [[1.0, 0.0], [0.0, 1.0], [0.0, 1.0], [1.0, 0.0]], "b": [0.0, 0.0, 0.0, 0.0]},
+		],
+	})
+	check(ok and policy.ready, "权重加载成功: %s" % policy.error)
+	var out := policy.forward(PackedFloat32Array([0.5, -0.25]))
+	var h1 := tanh(0.5)
+	var h2 := tanh(-0.25)
+	check(out.size() == 4, "输出 4 维")
+	check(absf(out[0] - tanh(h1)) < 0.0001, "第 1 维前向正确（%.4f）" % out[0])
+	check(absf(out[1] - tanh(h2)) < 0.0001, "第 2 维前向正确（%.4f）" % out[1])
+	var action := policy.act(PackedFloat32Array([0.5, -0.25]))
+	check(bool(action["fire"]), "输出大于 0 时开火")
+	check(float(action["throttle"]) > 0.0 and float(action["throttle"]) <= 1.0, "动作被压缩在 [-1,1]")
+
+	var bad := MLPPolicy.new()
+	check(not bad.load_dict({"obs_size": 2, "action_size": 4, "layers": [{"w": [[1.0]], "b": [0.0]}]}),
+		"维度不符时拒绝加载（%s）" % bad.error)
+	check(bad.act(PackedFloat32Array([0.1, 0.2]))["fire"] == false, "没加载成功 → 退化为空动作")
+
+	var mismatch := MLPPolicy.new()
+	mismatch.load_dict({
+		"obs_size": 2, "action_size": 4,
+		"layers": [{"w": [[1.0, 0.0], [0.0, 1.0]], "b": [0.0, 0.0]}],
+	})
+	check(mismatch.forward(PackedFloat32Array([1.0, 2.0, 3.0])).is_empty(), "观测长度不对 → 返回空")

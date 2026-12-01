@@ -168,6 +168,25 @@ sensor_range = 55.0
 
 这条让"围绕点打架"第一次有了直接收益：你不需要先把点占到，只要把占点的人打死。
 
+### 3.0.2b 复活（死亡时刻 → 复活时长）
+
+**越靠后死，复活越快**；一旦有队伍完全占领夺点，进入**追分阶段**，全员秒复活。
+
+```
+delay = lerp(respawn_early, respawn_late, 死亡时刻 / 回合时长)
+追分阶段（某队已占领夺点且正在得分）→ delay = 0
+```
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `respawn_enabled` | true | 关掉就是"死一次出局到回合结束" |
+| `respawn_early` | 8 s | 回合刚开始就死，等最久 |
+| `respawn_late` | 2 s | 回合快结束才死，只等 2 s |
+| `respawn_instant_mode` | `all` | 追分阶段：`all` 全员秒活 / `trailing` 只有落后于占领方的队秒活 |
+
+复活位置是原出生点，带 3 s 出生保护（保护期内免伤也**禁火**，不能拿它当免费进攻）。
+意义：领先方没法靠"杀人清场"把时间耗完——后期和追分阶段永远有人能压上。
+
 ### 3.0.3 平局：加时单挑
 
 所有回合打完仍然是平局时，自动进入**加时赛**：
@@ -289,7 +308,7 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 
 | 字段 | 说明 |
 |---|---|
-| `seed` | 地图种子；同种子必得同图（清单里有 `grid.hash` 可核对） |
+| `seed` | 地图种子；**`0` = 每场随机生成**（实际种子会写进结果）；同非零种子必得同图 |
 | `duration_sec` | 比赛时长（5–3600），只剩一队存活时会提前结束 |
 | `maze` | 可选覆盖：`size`/`cell_size`/`wall_height`/`braid`/`base_size`/`plaza_size` |
 | `rules.rounds` | 回合数 1–7；1 = 单场，>1 = 系列赛（每回合重新部署、夺点归零） |
@@ -308,6 +327,9 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | `rules.tiebreak_sec` | 加时时长（默认 30） |
 | `rules.tiebreak_units` | 加时每队出场台数（默认 1） |
 | `rules.tiebreak_cascade` | 前两名并列时是否双双淘汰、顺延给下一名（默认开） |
+| `rules.respawn_enabled` / `respawn_early` / `respawn_late` | 复活规则（见 §3.0.2b） |
+| `rules.respawn_instant_mode` | `all` / `trailing` |
+| `rules.maze_per_round` | 每回合换一张随机地图（`seed=0` 时生效） |
 | `teams[].units` | 该队提交的场景，**最多 3 个**；顺序对应槽位 0/1/2 |
 
 槽位编号是 `team*3 + slot`（team2 的 unit1 = 槽位 7）。
@@ -352,6 +374,8 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | `winner_team` | 只有"确有优势"才算赢，全平且加时也没分出 → `-1` |
 | `events.rejected` | 被拒绝部署的单位数（> 0 时命令退出码为 1） |
 | `events.hold_breaks` | 打断占领的次数 |
+| `events.respawns` | 复活次数 |
+| `seed_requested` / `maps` | 请求的种子 / 本局实际用到的地图种子列表（每回合一张） |
 | `events.bounties` | 悬赏兑现次数 |
 
 ---

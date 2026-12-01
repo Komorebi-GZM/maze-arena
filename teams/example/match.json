@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "seed": 20260101,
+  "seed": 0,
   "duration_sec": 20,
   "maze": {
     "size": 21
@@ -45,6 +45,11 @@
     "tiebreak_enabled": true,
     "tiebreak_sec": 30,
     "tiebreak_units": 1,
-    "tiebreak_cascade": true
+    "tiebreak_cascade": true,
+    "respawn_enabled": true,
+    "respawn_early": 8,
+    "respawn_late": 2,
+    "respawn_instant_mode": "all",
+    "maze_per_round": true
   }
 }

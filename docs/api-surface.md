@@ -151,3 +151,14 @@ TankAgentAdapter.new()         # godot-rl / ml-agents 同名方法
 ```
 
 观测 = `observation_vector()`，动作 = §2 的四元组。细节见 [强化学习桥接](rl-bridge.md)。
+
+训练好的网络搬进 Godot（纯 GDScript，无 ML 运行时）：
+
+```gdscript
+var policy := MLPPolicy.new()
+policy.load_json("res://teams/alpha/policy.json")   # 或 load_dict(dict)
+policy.act(observation_vector()) -> Dictionary      # 直接返回动作字典
+policy.forward(obs) -> PackedFloat32Array           # 原始输出（[-1,1]）
+```
+
+权重格式：`{"obs_size":33,"action_size":4,"layers":[{"w":[[...]],"b":[...]}, ...]}`，每层过 `tanh`。

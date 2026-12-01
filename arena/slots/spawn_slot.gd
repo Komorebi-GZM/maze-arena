@@ -22,7 +22,7 @@ func find_director() -> CombatDirector:
 	return get_tree().get_first_node_in_group(CombatDirector.GROUP) as CombatDirector
 
 ## 尝试部署；成功返回实例，失败返回 null 并打印全部拒绝原因。
-func deploy() -> Node3D:
+func deploy(verbose := true) -> Node3D:
 	last_error = ""
 	if entry_scene == null:
 		last_error = "槽位为空（没有配置场景）"
@@ -59,6 +59,7 @@ func deploy() -> Node3D:
 			remove_child(instance)
 			instance.free()
 			return null
-	print("SpawnSlot(team %d): 已部署 %s（尺寸 %s）" % [team_index, instance.name, str(result["size"])])
+	if verbose:
+		print("SpawnSlot(team %d): 已部署 %s（尺寸 %s）" % [team_index, instance.name, str(result["size"])])
 	deployed_unit = instance
 	return instance

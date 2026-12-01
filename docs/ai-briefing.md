@@ -8,8 +8,12 @@
 在一个已完成的四队迷宫竞技场里，**设计一台坦克（参数改装）并实现它的作战算法**，
 让它在一局比赛里尽可能多地赢下来。
 
-你要交的只有两个东西：**一套参数**（`.tres`）和**一个决策函数**（`_decide`）。
-场地、物理、裁判、计分全部现成，不要重写。
+你要交三样东西：**一套参数**（`.tres`）、**一个训练好的战斗模型**（`policy.json`）、
+以及把它接进游戏的**决策函数**（`_decide`）。
+场地、物理、裁判、计分、训练桥全部现成，不要重写。
+
+> **训练是必做项**：只写 if-else 规则不算完成。你要用仓库里的训练桥训练一个网络（PPO 等），
+> 导出成 `policy.json`，再用 `MLPPolicy` 在比赛里推理。
 
 ```bash
 # 一键生成你的工程（队名自己取，全小写）
@@ -29,12 +33,14 @@ bash tools/new_team.sh mytank
 | 击杀**当前领先方** | 额外 `min(分差 × 0.25, 30)` |
 | 回合最后 25% 时间内的击杀 | 上面两项 **× 1.5** |
 | **打死占点方** | 夺点直接被打回中立，你还白得 25% 抢点进度 |
+| **阵亡** | 会复活：越靠后死复活越快（8 s → 2 s）；**有队伍完全占领夺点后，全员秒复活** |
 
 排序：**回合胜场 → 总得分 → 击杀 → 伤害 → 存活**。
 全平 → **加时单挑**：每队只出 **0 号位那 1 台**，先见血或先占点者胜；30 s 没结果就依次比
 伤害 → 剩余血量 → 前两名并列则**双双淘汰、顺延给下一名**。
 
 > 所以：**只会打不会占点赢不了；只会占不会打守不住；只缩着不打会在加时里被淘汰。**
+> 地图**每回合随机生成**，别指望记住一张图；要训练"看到什么躲什么、往哪儿压"的通用策略。
 
 ## 硬约束
 
@@ -61,6 +67,42 @@ bash tools/new_team.sh mytank
 返回 `TankControl.action(throttle, steer, turret, fire, weapon)`。
 炮塔与车体解耦——**可以一边倒车一边炮塔盯着目标**。
 
+## 训练（这条是硬要求）
+
+```bash
+# 1) 连通性/吞吐自检（不需要任何 ML 库）
+python3 examples/rl/godot_env.py 200
+#    本机实测 ≈461 决策/秒、1842 物理帧/秒（约 30× 实时）；你的 4060 机器上瓶颈在 CPU
+
+# 2) 训练（pip install stable-baselines3 gymnasium）
+python3 examples/rl/train_ppo.py --steps 200000 \
+        --out teams/mytank/ppo.zip --export teams/mytank/policy.json
+
+# 3) 校验权重能被 Godot 读进来
+bash tools/launch.sh policy --policy=teams/mytank/policy.json
+```
+
+**RTX 4060 Laptop（8 GB）建议**：两层 64 的 MLP 就够（观测 33 维、动作 4 维）；
+`n_steps=2048, batch_size=256, lr=3e-4, ent_coef=0.01, gamma=0.99`；
+20 万步大约十几分钟到半小时。显存不是瓶颈——瓶颈是 Godot 单进程仿真的 CPU 速度。
+想加吞吐就开多个桥进程（不同 `--port`），每个进程一台坦克。
+
+**把模型接进比赛**（`teams/mytank/tank.gd`）：
+
+```gdscript
+extends TankAgent
+var _policy := MLPPolicy.new()
+
+func _after_build() -> void:
+	_policy.load_json("res://teams/mytank/policy.json")
+
+func _decide(_obs: Dictionary) -> Dictionary:
+	return _policy.act(observation_vector())
+```
+
+权重格式（`export_policy.py` 会产出）：`{"obs_size":33,"action_size":4,"layers":[{"w":[[...]],"b":[...]}]}`，
+每层过 `tanh`。也可以 `--from-json` / `--from-npz` 转任何框架产出的权重。
+
 ## 工作流
 
 ```bash
@@ -81,6 +123,7 @@ python3 examples/rl/evaluate.py --config teams/mytank/match.json --seeds 1-20 --
 
 - [ ] `bash tools/launch.sh check --config=teams/mytank/match.json` 全绿
 - [ ] `spec.violations()` 为空（或 `check` 没报"规则违规"）
+- [ ] `policy.json` 能被 `bash tools/launch.sh policy --policy=...` 加载
 - [ ] 20 局评测有非零胜率
 - [ ] 没改 `arena/**`、`tank/**`、别人的目录
 - [ ] `_decide` 里没有读地图/遍历场景树

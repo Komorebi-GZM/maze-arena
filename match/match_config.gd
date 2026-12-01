@@ -63,6 +63,19 @@ var hold_break_enabled := true
 ## 打断后击杀方白得的抢点进度（0 = 纯中立，0.25 = 白送 1/4 进度）
 var hold_break_credit := 0.25
 
+# —— 复活（死亡时刻 → 复活时长）——
+var respawn_enabled := true
+## 回合开始就死：等待 early 秒
+var respawn_early := 8.0
+## 回合末尾才死：等待 late 秒（越靠后越快）
+var respawn_late := 2.0
+## 追分阶段（有队伍已占领夺点）的复活策略："all" 全队秒活 / "trailing" 只有落后方秒活
+var respawn_instant_mode := "all"
+
+# —— 地图随机化 ——
+## true = 每回合换一张随机地图（seed=0 时才有意义；seed>0 仍按种子固定）
+var maze_per_round := false
+
 # —— 平局加时（每队只出 N 台，先见血或先占点者胜）——
 var tiebreak_enabled := true
 var tiebreak_sec := 30.0
@@ -110,6 +123,11 @@ func from_dict(d: Dictionary) -> void:
 		tiebreak_sec = float((rules_in as Dictionary).get("tiebreak_sec", tiebreak_sec))
 		tiebreak_units = int((rules_in as Dictionary).get("tiebreak_units", tiebreak_units))
 		tiebreak_cascade = bool((rules_in as Dictionary).get("tiebreak_cascade", tiebreak_cascade))
+		respawn_enabled = bool((rules_in as Dictionary).get("respawn_enabled", respawn_enabled))
+		respawn_early = float((rules_in as Dictionary).get("respawn_early", respawn_early))
+		respawn_late = float((rules_in as Dictionary).get("respawn_late", respawn_late))
+		respawn_instant_mode = str((rules_in as Dictionary).get("respawn_instant_mode", respawn_instant_mode))
+		maze_per_round = bool((rules_in as Dictionary).get("maze_per_round", maze_per_round))
 	maze = {}
 	var maze_in = d.get("maze", {})
 	if maze_in is Dictionary:
@@ -174,6 +192,12 @@ func validate() -> Array[String]:
 		out.append("tiebreak_sec=%.1f 不在 5–300" % tiebreak_sec)
 	if tiebreak_units < 1 or tiebreak_units > 3:
 		out.append("tiebreak_units=%d 不在 1–3" % tiebreak_units)
+	if respawn_early < 0.0 or respawn_early > 60.0 or respawn_late < 0.0 or respawn_late > 60.0:
+		out.append("respawn_early/late 必须在 0–60 s")
+	if respawn_late > respawn_early:
+		out.append("respawn_late 应 ≤ respawn_early（要求「越靠后越快」）")
+	if respawn_instant_mode != "all" and respawn_instant_mode != "trailing":
+		out.append("respawn_instant_mode 只能是 all / trailing")
 	if teams.is_empty():
 		out.append("没有任何队伍")
 	if teams.size() > TEAM_COUNT:

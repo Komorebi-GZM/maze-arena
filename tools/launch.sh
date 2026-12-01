@@ -5,6 +5,8 @@
 #   bash tools/launch.sh headless --seed=42 --json=/tmp/arena.json
 #   bash tools/launch.sh match --config=teams/match.json   # 打一局
 #   bash tools/launch.sh check --config=teams/match.json   # 只校验部署
+#   bash tools/launch.sh bridge --port=11008 # 起训练桥（给 Python 侧连）
+#   bash tools/launch.sh policy --policy=teams/alpha/policy.json   # 校验训练权重
 #   bash tools/launch.sh test                # 全部 headless 断言
 #
 # 可用环境变量：
@@ -52,6 +54,14 @@ case "$MODE" in
 		ensure_import
 		exec "$GODOT" --headless --fixed-fps 60 --path . res://tools/match_cli.tscn -- --check "$@"
 		;;
+	policy)
+		ensure_import
+		exec "$GODOT" --headless --path . res://tools/check_policy.tscn -- "$@"
+		;;
+	bridge)
+		ensure_import
+		exec "$GODOT" --headless --fixed-fps 60 --path . res://tools/rl_bridge.tscn -- "$@"
+		;;
 	headless|manifest)
 		ensure_import
 		exec "$GODOT" --headless --path . res://tools/arena_cli.tscn -- "$@"
@@ -63,7 +73,7 @@ case "$MODE" in
 		sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 		;;
 	*)
-		echo "未知模式：$MODE（可选 gui / headless / match / check / test / help）" >&2
+		echo "未知模式：$MODE（可选 gui / headless / match / check / bridge / policy / test / help）" >&2
 		exit 2
 		;;
 esac

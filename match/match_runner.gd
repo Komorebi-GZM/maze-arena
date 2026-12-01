@@ -34,6 +34,10 @@ var _bounties_awarded := 0
 var _round_elapsed := 0.0
 var _round_limit := 0.0
 var _bounty_markers: Array[Node3D] = []
+var _pending_respawns: Array = []
+var _respawns := 0
+var _round_active := false
+var _seeds_used: Array[int] = []
 var _objective_changes := 0
 var _hold_breaks := 0
 var _tiebreak: Dictionary = {}
@@ -82,6 +86,9 @@ func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
 	_rounds.clear()
 	_objective_changes = 0
 	_hold_breaks = 0
+	_pending_respawns.clear()
+	_respawns = 0
+	_seeds_used.clear()
 	_tiebreak.clear()
 	_tiebreak_active = false
 	_tiebreak_first_kill_team = -1
@@ -116,6 +123,11 @@ func run(max_sec := -1.0) -> Dictionary:
 	return _result
 
 func _run_round(index: int, max_sec: float) -> void:
+	if config.maze_per_round and index > 0 and config.seed_value == 0:
+		arena.regenerate(randi() % 1000000000)
+	_seeds_used.append(int(arena.rng_seed))
+	_round_active = true
+	_pending_respawns.clear()
 	arena.redeploy()
 	_round_score.clear()
 	for i in config.teams.size():
@@ -132,12 +144,15 @@ func _run_round(index: int, max_sec: float) -> void:
 		sec += dt
 		_round_elapsed = sec
 		_accrue(dt)
+		_process_respawns()
 		if int(sec * 60.0) % 30 == 0:
 			_refresh_bounty_markers()
 		if config.score_limit > 0.0 and _best_round_score() >= config.score_limit:
 			break
 		if _teams_alive() <= 1:
 			break
+	_round_active = false
+	_pending_respawns.clear()
 	_elapsed += sec
 	var winner := _round_winner()
 	_rounds.append({
@@ -496,7 +511,9 @@ func to_dict() -> Dictionary:
 			winner = int(first["index"])
 	return {
 		"schema": SCHEMA,
-		"seed": config.seed_value,
+		"seed": int(_seeds_used[-1]) if not _seeds_used.is_empty() else config.seed_value,
+		"seed_requested": config.seed_value,
+		"maps": _seeds_used.duplicate(),
 		"duration_sec": config.duration_sec,
 		"elapsed_sec": snappedf(_elapsed, 0.01),
 		"units_per_team": config.units_per_team(),
@@ -513,6 +530,7 @@ func to_dict() -> Dictionary:
 			"objective_changes": _objective_changes,
 			"bounties": _bounties_awarded,
 			"hold_breaks": _hold_breaks,
+			"respawns": _respawns,
 			"deployed": total_deployed,
 			"rejected": _rejected_count(),
 		},
@@ -541,6 +559,53 @@ func _on_hit(info: Dictionary) -> void:
 
 func _on_destroyed(info: Dictionary) -> void:
 	_deaths += 1
+	if not config.respawn_enabled or not _round_active:
+		return
+	var target = info.get("target")
+	if not is_instance_valid(target) or arena == null:
+		return
+	for slot in arena.slots:
+		var s := slot as SpawnSlot
+		if s == null or s.deployed_unit != target:
+			continue
+		s.deployed_unit = null
+		var team := s.team_index
+		_pending_respawns.append({
+			"slot": s,
+			"team": team,
+			"at": _round_elapsed + _respawn_delay_for(team),
+		})
+		return
+
+## 复活时长：死亡时刻越靠后越短；追分阶段（有队已占领夺点）按配置秒复活
+func _respawn_delay_for(team: int) -> float:
+	var chasing := false
+	var owner_score := 0.0
+	if director != null and director.objective != null:
+		var point := director.objective
+		if point.state == CapturePoint.STATE_HELD and point.owner_team >= 0:
+			chasing = true
+			owner_score = float(_round_score.get(point.owner_team, 0.0))
+	var trailing := float(_round_score.get(team, 0.0)) + 0.001 < owner_score
+	return RespawnRule.delay(_round_elapsed, _round_limit, config.respawn_early,
+		config.respawn_late, chasing, config.respawn_instant_mode, trailing)
+
+func _process_respawns() -> void:
+	if _pending_respawns.is_empty() or arena == null:
+		return
+	var still: Array = []
+	for row in _pending_respawns:
+		var s := row["slot"] as SpawnSlot
+		if s == null or not is_instance_valid(s):
+			continue
+		if _round_elapsed + 0.0001 < float(row["at"]):
+			still.append(row)
+			continue
+		if is_instance_valid(s.deployed_unit):
+			continue
+		if s.deploy(false) != null:
+			_respawns += 1
+	_pending_respawns = still
 
 func _on_violation(_info: Dictionary) -> void:
 	_violations += 1
