@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "seed": 20260101,
+  "duration_sec": 60,
+  "maze": { "size": 21 },
+  "rules": {
+    "rounds": 1,
+    "round_sec": 60,
+    "capture_sec": 4,
+    "hold_break_credit": 0.25,
+    "tiebreak_enabled": true,
+    "tiebreak_cascade": true
+  },
+  "teams": [
+    { "name": "alpha", "color": "#5b8dd6", "units": ["res://teams/alpha/tank.tscn"] },
+    { "name": "Bravo",   "color": "#d6945b", "units": ["res://teams/_template/tank_template.tscn"] },
+    { "name": "Charlie", "color": "#6fb37a", "units": ["res://teams/_template/tank_template.tscn"] },
+    { "name": "Delta",   "color": "#b06fa8", "units": ["res://teams/_template/tank_template.tscn"] }
+  ]
+}

@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://teams/alpha/tank.gd" id="1"]
+[ext_resource type="Resource" path="res://teams/alpha/spec.tres" id="2"]
+
+[node name="alphaTank" type="CharacterBody3D"]
+script = ExtResource("1")
+spec = ExtResource("2")

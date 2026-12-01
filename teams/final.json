@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "seed": 20260101,
+  "duration_sec": 90,
+  "maze": {
+    "size": 25,
+    "braid": 0.3
+  },
+  "rules": {
+    "rounds": 3,
+    "round_sec": 90,
+    "score_limit": 0,
+    "capture_sec": 4,
+    "score_per_sec": 1,
+    "kill_score": 6,
+    "bounty_ratio": 0.25,
+    "bounty_cap": 30,
+    "final_phase_ratio": 0.25,
+    "final_phase_multiplier": 1.5,
+    "hold_break_enabled": true,
+    "hold_break_credit": 0.25,
+    "tiebreak_enabled": true,
+    "tiebreak_sec": 30,
+    "tiebreak_units": 1,
+    "tiebreak_cascade": true
+  },
+  "teams": [
+    {
+      "name": "Alpha",
+      "color": "#5b8dd6",
+      "units": [
+        "res://teams/alpha/tank.tscn"
+      ]
+    },
+    {
+      "name": "Bravo",
+      "color": "#d6945b",
+      "units": [
+        "res://teams/bravo/tank.tscn"
+      ]
+    },
+    {
+      "name": "Charlie",
+      "color": "#6fb37a",
+      "units": [
+        "res://teams/charlie/tank.tscn"
+      ]
+    },
+    {
+      "name": "Delta",
+      "color": "#b06fa8",
+      "units": [
+        "res://teams/delta/tank.tscn"
+      ]
+    }
+  ]
+}
