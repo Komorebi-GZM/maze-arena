@@ -34,6 +34,20 @@ else
 	echo "FAIL: 示例配置自查未通过"; FAIL=1
 fi
 
+step "脚手架（new_team.sh 生成的队伍能直接上场）"
+rm -rf teams/citest
+if bash tools/new_team.sh citest >/dev/null 2>&1; then
+	"$GODOT" --headless --path . --import >/dev/null 2>&1
+	if bash tools/launch.sh check --config=teams/citest/match.json --quiet 2>/dev/null | grep -q '"ok":true'; then
+		echo "OK: 脚手架 → 自查通过"
+	else
+		echo "FAIL: 脚手架生成的队伍上不了场"; FAIL=1
+	fi
+else
+	echo "FAIL: new_team.sh 执行失败"; FAIL=1
+fi
+rm -rf teams/citest
+
 step "夺点端到端（能动的车占点 → 得分 → 判胜）"
 if bash tools/launch.sh match --config=tools/fixtures/capture_demo.json --quiet 2>/dev/null | grep -q '"winner_team":0'; then
 	echo "OK: 占点方被判胜"

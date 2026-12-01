@@ -16,7 +16,7 @@ const HELP := """
   --config=PATH     比赛配置 JSON（必填，见 teams/match.example.json）
   --out=PATH        把结果 JSON 另存一份
   --check           只校验槽位部署，不打比赛（提交前自查）
-  --duration=SEC    覆盖配置里的时长（冒烟测试用）
+  --duration=SEC    把单回合缩短到 SEC 秒（冒烟测试用，≥5）
   --seed=INT        覆盖配置里的地图种子
   --quiet           只输出 MATCH_RESULT 行
   --help            显示本帮助
@@ -57,7 +57,10 @@ func _ready() -> void:
 	if args.has("seed"):
 		cfg.seed_value = int(args["seed"])
 	if args.has("duration"):
+		# --duration 是"把这局缩短到 N 秒"的冒烟开关，单回合长度也要一起改，
+		# 否则 round_sec > 0 时它会被 effective_round_sec() 忽略
 		cfg.duration_sec = float(args["duration"])
+		cfg.round_sec = cfg.duration_sec
 	var problems := cfg.validate()
 	if not problems.is_empty():
 		for p in problems:

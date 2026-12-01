@@ -1,6 +1,6 @@
 # Maze Arena — 四方对抗竞技场
 
-3D 俯视斜角（2.5D 观感）的程序生成迷宫竞技场。**本仓库只做场地，不做坦克。**
+`v0.2.0` · 3D 俯视斜角（2.5D 观感）的程序生成迷宫竞技场。**本仓库只做场地与骨架，不做坦克。**
 四支队伍各自实现独立算法与参数的车辆，通过出生槽接入同一个物理场地对抗。
 
 - 引擎：Godot **4.7.2** stable（本项目用 `/Applications/Godot.app` 验证）
@@ -135,9 +135,13 @@ combat.get_unit_state(self)                                # {alive, hull, turre
 四支队伍各自提交 `.tscn`，写进 `match.json`，一条命令开打：
 
 ```bash
-bash tools/launch.sh check --config=teams/example/match.json   # 先自查能不能上场
-bash tools/launch.sh match --config=teams/example/match.json --out=result.json
+bash tools/new_team.sh mytank                                   # 一键生成你的队伍工程
+bash tools/launch.sh check --config=teams/mytank/match.json      # 先自查能不能上场
+bash tools/launch.sh match --config=teams/mytank/match.json --out=result.json
 ```
+
+写坦克的人（或 AI）只需要读 **[任务书](docs/ai-briefing.md)**；要查函数签名看
+**[可调 API 面](docs/api-surface.md)**。
 
 ```
 比分（seed=20260101，时长 20.0 s，实际 20.0 s）：
@@ -237,7 +241,8 @@ teams/          _template/（模板）example/（可跑示例）<队名>/（各�
 examples/rl/    evaluate.py（多种子批量评测，无需 socket / SB3）
 tools/fixtures/ garrison.gd（占点演示夹具）dumb_driver.gd  capture_demo.json
 tools/          tests.gd  combat_tests.gd  tank_tests.gd  match_tests.gd  arena_cli.gd  match_cli.gd  launch.sh  run_tests.sh
-docs/           arena-entry-spec.md  arena-launch.md  match-entry.md  tank-skeleton.md  rl-bridge.md  references.md
+docs/           ai-briefing.md  api-surface.md  match-entry.md  tank-skeleton.md  rl-bridge.md
+                arena-entry-spec.md  arena-launch.md  references.md  CHANGELOG.md
 ```
 
 ## 碰撞层
@@ -257,6 +262,18 @@ docs/           arena-entry-spec.md  arena-launch.md  match-entry.md  tank-skele
 接入方式：在 `arena/scene/main.tscn` 根节点 `ArenaMain` 的 **`slot_scenes`（12 个 PackedScene）** 里按 `team0-0…team3-2` 的顺序放入你的 `.tscn`，不改任何场地代码。场地加载/重生成时自动校验并打印 `arena units: deployed=N rejected=M`。
 
 场地与单位之间**只**通过碰撞层与真实碰撞几何交互。场地不提供地图数据、寻路或拓扑查询——这正是要求各单位具备独立感知分析能力的原因。
+
+## 文档地图
+
+| 你在做什么 | 读哪份 |
+|---|---|
+| 要给 AI 派任务 / 自己写坦克 | [任务书 ai-briefing](docs/ai-briefing.md) |
+| 查函数名与字段名 | [可调 API 面 api-surface](docs/api-surface.md) |
+| 搞清规则、观测、比分、加时 | [比赛入口 match-entry](docs/match-entry.md) |
+| 调参数、看公平预算 | [坦克参数骨架 tank-skeleton](docs/tank-skeleton.md) |
+| 做训练 / 接 SB3 | [强化学习桥接 rl-bridge](docs/rl-bridge.md) |
+| 摆场景、改地图、跑清单 | [接入规范](docs/arena-entry-spec.md) / [交付入口](docs/arena-launch.md) |
+| 这版改了什么 / 底线在哪 | [CHANGELOG](docs/CHANGELOG.md) / [参考来源](docs/references.md) |
 
 ## 已知限制
 

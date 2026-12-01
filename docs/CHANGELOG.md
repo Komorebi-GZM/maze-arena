@@ -1,0 +1,50 @@
+# 变更与存档
+
+## v0.2.0 — 2026-12-01（本轮收尾整合）
+
+这一版把"能打"补齐：交付入口、坦克骨架、RL 接口、比赛层、夺点与反杀。
+
+### 新增
+
+- **交付入口**：`tools/launch.sh`（gui / headless / check / match / test）+ `tools/arena_cli.tscn` 机器可读清单
+- **坦克骨架** `tank/`：`TankSpec`（参数）/ `TankLayout`（盒子布局）/ `TankModelBuilder`（装配）/
+  `TankAgent`（决策缝）/ `TankSensors`（感知）/ `TankMover`（运动）/ `TankControl`（动作协议）
+- **公平契约** `TankLimits`：三维预算 + 交换律 + 硬上限 + 中位数审计；由**裁判在登记时强制**
+- **RL 接口**：`TankEnv`（gym 五元组）+ `TankAgentAdapter`（godot-rl / ml-agents 同名方法）
+- **比赛层** `match/`：`MatchConfig`（JSON）/ `MatchRunner`（装配、计时、记分）/ `tools/match_cli`
+- **夺点**：`CapturePoint`（占领/争夺/回落/易主）+ 可视化光圈与灯柱
+- **反杀机制**：击杀 6 分、领先悬赏 `min(分差×0.25, 30)`、末段 ×1.5、**击杀打断占领**
+- **平局加时**：每队 1 台单挑 → 见血 / 占点 / 伤害 / 血量 / **并列淘汰顺延**
+- **脚手架**：`tools/new_team.sh <队名>` 一键生成队伍工程
+- **批量评测**：`examples/rl/evaluate.py`（多种子，无需 socket / SB3）
+- **CI**：`tools/ci.sh`（断言 + 清单确定性 + 提交自查 + 夺点端到端 + 冒烟对局）
+
+### 修复
+
+- 规则字段 `friendly_fire` 从不读取（现在真的生效，且照扣冷却）
+- `--strict` 在"零单位"时假绿；未知参数被静默忽略（现在警告 / strict 下失败）
+- 同场景多个场地时单位登记到别人的裁判（改为沿父链找自己的 `ArenaMain`）
+- `rules.capture_sec` 解析了没接线
+- RL 结束后再 `step` 会把"截断"报成 `terminated`
+- 测试脚手架"汇总先打印、断言后跑"的假绿（`SUITE_DONE` + 断言数自洽）
+
+### 已知边界（下一版）
+
+- 装甲厚度/穿深/`damage` 字段未接线：伤害仍只认裁判武器表
+- 枪管不可命中（加碰撞体会随炮塔转向改变部署包围盒）
+- 无回合间复活、无多据点、无音效与 UI
+- Python ↔ Godot 的 socket 通道只定义了协议，**故意不交付**未验证的驱动；
+  批量评测走 `evaluate.py`
+
+### 验证
+
+```
+竞技场 132 + 对抗规则 57 + 坦克骨架 175 + 比赛层 126 = 490 项断言，0 failed
+bash tools/ci.sh 六步全绿（约 7 s）
+```
+
+---
+
+## v0.1.0 — 上一轮
+
+迷宫场地（四重对称生成、CC0 材质、相机、部署校验）+ 对抗规则层（裁判、部位伤害、入射角、场地硬限制）。
