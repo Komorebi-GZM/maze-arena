@@ -29,9 +29,21 @@ run_suite() {
 	if [ "$rc" -ne 0 ]; then echo "FAIL($label): godot 退出码 $rc（124=超时/挂起）"; FAILED=1; fi
 	if grep -q "SCRIPT ERROR" "$log"; then echo "FAIL($label): 存在 SCRIPT ERROR"; FAILED=1; fi
 	if grep -q "ObjectDB instances leaked" "$log"; then echo "FAIL($label): 存在对象泄漏"; FAILED=1; fi
+	if ! grep -q "^SUITE_DONE" "$log"; then
+		echo "FAIL($label): 未跑到结尾（SUITE_DONE 缺失，可能被提前掐断/协程没 await）"
+		FAILED=1
+	fi
 	checks=$(grep -oE "^[0-9]+ checks" "$log" | tail -1 | cut -d' ' -f1)
 	failed=$(grep -oE "[0-9]+ failed" "$log" | tail -1 | cut -d' ' -f1)
 	if [ -z "${checks:-}" ] || [ "$checks" -le 0 ] 2>/dev/null; then echo "FAIL($label): 没有任何断言执行"; FAILED=1; fi
+	# 自洽性：打印出来的 PASS/FAIL 行数必须等于汇总里的断言数。
+	# 这条能抓住"协程没 await，汇总先打印、后续断言在汇总之后才跑"的假绿。
+	local printed
+	printed=$(grep -cE "^  (PASS|FAIL)" "$log")
+	if [ -n "${checks:-}" ] && [ "$printed" -ne "$checks" ] 2>/dev/null; then
+		echo "FAIL($label): 汇总说 $checks 项，实际打印 $printed 行（测试被提前汇总）"
+		FAILED=1
+	fi
 	if [ "${failed:-1}" != "0" ]; then echo "FAIL($label): $failed 项断言失败"; FAILED=1; fi
 	rm -f "$log"
 }

@@ -39,6 +39,8 @@ func _ready() -> void:
 	await _test_limits()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
+	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
+	print("SUITE_DONE")
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 
 # ---------- helpers ----------

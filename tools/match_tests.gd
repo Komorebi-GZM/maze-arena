@@ -19,9 +19,11 @@ func suite(title: String) -> void:
 func _ready() -> void:
 	_test_config_file()
 	_test_slot_mapping()
-	_test_run_and_score()
+	await _test_run_and_score()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
+	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
+	print("SUITE_DONE")
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 
 # ---------------- helpers ----------------
@@ -161,6 +163,17 @@ func _test_run_and_score() -> void:
 	check((d2["ranking"] as Array).size() == 4, "排名覆盖 4 支队伍")
 	check(int((d2["ranking"] as Array)[0]) == 0 and int((d2["ranking"] as Array)[3]) == 3,
 		"全平时排名稳定按顺序（0,1,2,3）")
+
+	# —— 提交物示例：.tres 里配好的参数必须真的生效 ——
+	var light := load("res://teams/example/light_tank.tscn") as PackedScene
+	check(light != null, "示例坦克（带 .tres 参数）能加载")
+	var probe := light.instantiate() as TankAgent
+	add_child(probe)
+	await get_tree().process_frame
+	check(probe != null and probe.spec != null, "示例坦克带上了 TankSpec")
+	check(is_equal_approx(probe.spec.max_speed, 13.0), "参数来自 .tres（max_speed=%.1f）" % probe.spec.max_speed)
+	check(probe.spec.is_legal(), "示例参数合规: %s" % str(probe.spec.violations()))
+	check(probe.get_parent() != null, "示例坦克能入树")
 
 	# —— 真跑一小段：4 台木头车 1 秒，谁也没事 ——
 	var ran := await runner2.run(1.0)
