@@ -26,6 +26,7 @@ func _ready() -> void:
 	_test_audit()
 	_test_plain_data()
 	_test_layout()
+	_test_builder()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
@@ -249,3 +250,63 @@ func _test_layout() -> void:
 	check(hull.end.y <= turret.position.y + 0.0001, "车体顶 ≤ 炮塔底（不重叠）")
 	check(track.end.y <= hull.position.y + 0.0001, "履带顶 ≤ 车体底（不重叠）")
 	check(turret.end.y <= a.envelope.end.y + 0.0001, "炮塔在包围盒内")
+
+func _test_builder() -> void:
+	suite("模型构建缝（装配）")
+	var spec := TankSpec.new()
+	var body := TankModelBuilder.build_standalone(spec)
+	add_child(body)
+	var res := DeploymentValidator.validate(body)
+	check(bool(res["ok"]), "装配出的车体过部署校验: %s" % str(res.get("reasons", [])))
+
+	var box := DeploymentValidator.local_aabb(body)
+	var layout := spec.layout()
+	check(box.size.is_equal_approx(layout.envelope.size),
+		"碰撞+网格包围盒 = 布局 envelope（%s vs %s）" % [str(box.size), str(layout.envelope.size)])
+	check(box.position.is_equal_approx(layout.envelope.position), "包围盒原点一致（车底贴地）")
+
+	var parts = HitZones.read_parts(body)
+	check(parts is Dictionary, "装配后能直接读到 combat_parts（裁判用）")
+	check(HitZones.validate_parts(parts, box).is_empty(), "装配出的部位声明合法")
+
+	var pivot := body.get_node_or_null(TankModelBuilder.NODE_TURRET) as Node3D
+	check(pivot != null, "存在炮塔转轴节点（与车体解耦）")
+	check(pivot.position.y >= layout.hull.end.y - 0.001, "转轴在车体顶面之上（y=%.2f）" % pivot.position.y)
+	var muzzle := body.get_node_or_null("%s/%s" % [TankModelBuilder.NODE_TURRET, TankModelBuilder.NODE_MUZZLE]) as Marker3D
+	check(muzzle != null, "炮口挂在炮塔转轴下（跟炮塔转）")
+
+	var before := muzzle.global_position
+	pivot.rotation.y = PI * 0.5
+	var after := muzzle.global_position
+	check(before.distance_to(after) > 0.3,
+		"转炮塔后炮口横移 %.2f m 且车体朝向不变" % before.distance_to(after))
+	check(absf(after.y - before.y) < 0.001, "炮塔旋转不改变炮口高度")
+
+	# 外形参数必须真的驱动装配（否则"模型构建"就是摆设）
+	var wide := spec.clone()
+	wide.hull_size = Vector3(2.6, 0.65, 2.6)
+	var wide_body := TankModelBuilder.build_standalone(wide)
+	add_child(wide_body)
+	var wide_box := DeploymentValidator.local_aabb(wide_body)
+	check(wide_box.size.x > box.size.x + 0.15, "加宽外形 → 实际包围盒变宽 %.2f → %.2f" % [box.size.x, wide_box.size.x])
+	check(bool(DeploymentValidator.validate(wide_body)["ok"]), "加宽后仍在场地允许范围内")
+
+	# 重复装配必须一致（可复现）
+	var again := TankModelBuilder.build_standalone(spec)
+	add_child(again)
+	var again_box := DeploymentValidator.local_aabb(again)
+	check(again_box.size.is_equal_approx(box.size), "重复装配结果一致")
+	check(again_box.position.is_equal_approx(box.position), "重复装配原点一致")
+
+	# 碰撞体必须覆盖炮塔高度：否则射线从车体上方擦过，炮塔永远打不中
+	var covered := false
+	for child in body.get_children():
+		var cs := child as CollisionShape3D
+		if cs == null:
+			continue
+		if not (cs.shape is BoxShape3D):
+			continue
+		var half: float = (cs.shape as BoxShape3D).size.y * 0.5
+		if cs.position.y + half >= layout.turret.end.y - 0.001:
+			covered = true
+	check(covered, "有碰撞体覆盖到炮塔顶（射线能命中炮塔）")
