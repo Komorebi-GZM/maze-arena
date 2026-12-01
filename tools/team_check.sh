@@ -4,6 +4,7 @@
 #   bash tools/team_check.sh alpha
 #   bash tools/team_check.sh alpha --lenient     # diff 越界只警告（调试用）
 #   bash tools/team_check.sh bravo --base=<提交>  # 组织方：把基准钉到该队提交之前
+#   bash tools/team_check.sh bravo --base=A --at=B   # 复核对齐：只 diff A→B 已提交差异
 #
 # 六项：文件齐 / 本队配置自查 / 四队同场自查（只看本队槽位）/ 权重可加载 / diff 范围 / 15 s 冒烟。
 # 全部通过才打印 TEAM_CHECK <id>: OK；任何一项失败退出码 1。
@@ -14,10 +15,12 @@ cd "$(dirname "$0")/.." || exit 2
 ID=""
 LENIENT=0
 BASE=""
+AT=""
 for a in "$@"; do
 	case "$a" in
 		--lenient) LENIENT=1 ;;
 		--base=*) BASE="${a#*=}" ;;
+		--at=*) AT="${a#*=}" ;;
 		-*) echo "未知参数 $a" >&2; exit 2 ;;
 		*) ID="$a" ;;
 	esac
@@ -114,11 +117,13 @@ step "6/6 diff 范围 + 15 s 冒烟"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 	[ -n "$BASE" ] || BASE="$(git describe --tags --abbrev=0 2>/dev/null)"
 	TOUCHED=""
-	if [ -n "$BASE" ]; then
-		TOUCHED="$(git diff --name-only "$BASE" -- . 2>/dev/null)"
-	fi
-	TOUCHED="$TOUCHED
+	if [ -n "$BASE" ] && [ -n "$AT" ]; then
+		# 组织方用：只看 base→commit 之间已提交的差异（不含工作区噪声）
+		TOUCHED="$(git diff --name-only "$BASE" "$AT" 2>/dev/null)"
+	elif [ -n "$BASE" ]; then
+		TOUCHED="$(git diff --name-only "$BASE" -- . 2>/dev/null)
 $(git status --porcelain 2>/dev/null | awk '{print $2}')"
+	fi
 	STRAY="$(echo "$TOUCHED" | grep -v "^$DIR/" | grep -v '^$' | sort -u | head -10)"
 	if [ -n "$STRAY" ]; then
 		if [ "$LENIENT" = "1" ]; then
