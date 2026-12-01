@@ -1,0 +1,51 @@
+{"# path": "teams/alpha/match.json",
+  "schema": 1,
+  "seed": 0,
+  "duration_sec": 90,
+  "maze": {
+    "size": 25
+  },
+  "rules": {
+    "rounds": 3,
+    "round_sec": 90,
+    "capture_sec": 4,
+    "hold_break_credit": 0.25,
+    "tiebreak_enabled": true,
+    "tiebreak_cascade": true,
+    "respawn_enabled": true,
+    "respawn_early": 8,
+    "respawn_late": 2,
+    "respawn_instant_mode": "all",
+    "maze_per_round": true
+  },
+  "teams": [
+    {
+      "name": "alpha",
+      "color": "#5b8dd6",
+      "units": [
+        "res://teams/alpha/tank.tscn"
+      ]
+    },
+    {
+      "name": "Bravo",
+      "color": "#d6945b",
+      "units": [
+        "res://teams/_template/tank_template.tscn"
+      ]
+    },
+    {
+      "name": "Charlie",
+      "color": "#6fb37a",
+      "units": [
+        "res://teams/_template/tank_template.tscn"
+      ]
+    },
+    {
+      "name": "Delta",
+      "color": "#b06fa8",
+      "units": [
+        "res://teams/_template/tank_template.tscn"
+      ]
+    }
+  ]
+}

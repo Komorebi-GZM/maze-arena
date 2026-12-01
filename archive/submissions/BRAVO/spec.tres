@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="TankSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tank/spec/tank_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "bravo"
+display_name = "BRAVO 低车体夺点"
+role = "light"
+primary_weapon = "mg"
+caliber_mm = 30.0
+reload_sec = 0.26
+aim_time_sec = 5.0
+damage = 25.0
+penetration_mm = 30.0
+normalization_deg = 0.0
+ricochet_deg = 70.0
+max_speed = 14.0
+accel = 8.0
+turn_rate = 90.0
+turret_rate = 60.0
+mass_t = 20.0
+hull_hp = 80.0
+front_mm = 15.0
+side_mm = 10.0
+rear_mm = 8.0
+turret_mm = 20.0
+sensor_range = 80.0
+sensor_rays = 9
+hull_size = Vector3(1.9, 0.32, 2.46)
+turret_size = Vector3(1.05, 0.68, 1.1)
+barrel_length = 0.25
+barrel_radius = 0.04
+track_width = 0.28
+track_height = 0.22
