@@ -21,6 +21,7 @@ var walker: ProbeWalker
 var slots: Array[SpawnSlot] = []
 var materials: ArenaMaterials
 var combat: CombatDirector
+var objective: CapturePoint
 var rng_seed: int = 0
 var units_deployed: int = 0
 var units_rejected: int = 0
@@ -57,6 +58,7 @@ func regenerate(seed_value: int) -> void:
 	builder.build(grid, config, materials)
 	overlay.build(grid, config)
 	combat.configure(grid, config)
+	_setup_objective(config.normalized())
 	_place_slots()
 	walker.global_position = MazeBuilder.cell_to_world(grid.spawn_cells[0], config) + Vector3(0.0, 1.2, 0.0)
 	walker.velocity = Vector3.ZERO
@@ -154,6 +156,7 @@ func describe() -> Dictionary:
 		},
 		"spawns": spawns,
 		"slots": slot_rows,
+		"objective": objective.to_dict() if objective != null else {},
 		"units": {
 			"deployed": units_deployed,
 			"rejected": units_rejected,
@@ -192,9 +195,30 @@ static func _v3(v: Vector3) -> Array:
 	return [snappedf(v.x, 0.0001), snappedf(v.y, 0.0001), snappedf(v.z, 0.0001)]
 
 
+## 夺点：放在中央广场中心，半径按广场大小取（保证四个出生点到中心都要穿越迷宫）
+func _setup_objective(cfg: MazeConfig) -> void:
+	if objective == null:
+		objective = CapturePoint.new()
+	objective.center = Vector3.ZERO
+	objective.radius = maxf(6.0, float(cfg.plaza_size) * cfg.cell_size * 0.35)
+	objective.reset()
+	if combat != null:
+		combat.set_objective(objective)
+
+## 回合重开：清掉场上单位并按槽位重新部署，地图与种子不变
+func redeploy() -> void:
+	if builder == null or grid == null:
+		return
+	if objective != null:
+		objective.reset()
+	_place_slots()
+	last_info = describe()
+
 func _place_slots() -> void:
 	for slot in slots:
 		if is_instance_valid(slot):
+			if is_instance_valid(slot.deployed_unit) and combat != null:
+				combat.unregister_unit(slot.deployed_unit)
 			remove_child(slot)      # 先摘除，释放名字，避免新槽被引擎改名
 			slot.queue_free()
 	slots.clear()

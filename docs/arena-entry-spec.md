@@ -138,9 +138,26 @@ var combat_parts := {
 | 中心越出地图边界 | 判阵亡 |
 | 出生保护 3 s | 免伤 + 禁火 |
 | 自报伤害 / 自定射速 | 无效（只认裁判） |
+| 瞬移（单帧位移 > 1.5 m） | 回退位置 + 记违规；工具/摆位请用 `combat.teleport_unit(unit, pos)` |
 | 同队互射 | 受 `friendly_fire` 控制，关掉时 0 伤害但照扣冷却 |
 
-### 7.5 可选回调
+### 7.5 夺点（目标）
+
+场地中央广场有一个夺点圈（半径 = 广场尺寸 × 0.35，默认 25 格图约 8.75 m）。
+**圈的位置是公开信息**（相当于小地图上的旗子），与你单位的位置无关，不属于地图数据。
+
+```gdscript
+var o: Dictionary = combat.get_objective_state(self)
+# {"distance","bearing_sin","bearing_cos","inside","owner_team","state",
+#  "progress","radius","my_team"}
+```
+
+规则：圈内只有一队 → 进度朝它涨满即占领；两队以上 → 争夺，进度冻结；没人 → 回落至中立；
+已有归属被敌方抢时进度先归零。**只有"独占且已占领"才得分。**
+
+归属变化时裁判广播 `objective_changed`（只给回放/UI 用，坦克不需要订阅）。
+
+### 7.6 可选回调
 
 实现即被调用（不需要返回值）：
 

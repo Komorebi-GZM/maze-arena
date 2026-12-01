@@ -51,6 +51,7 @@ func _physics_process(delta: float) -> void:
 	var muzzle: Node3D = handle.get("muzzle")
 	observation = sensors.scan(self, spec, turret)
 	observation["combat"] = combat_state()
+	observation["objective"] = _objective_state()
 	last_action = TankControl.sanitize(_decide(observation))
 	move_result = TankMover.apply(self, last_action, spec, delta, turret, muzzle)
 
@@ -73,6 +74,8 @@ func observation_vector() -> PackedFloat32Array:
 	if observation.is_empty():
 		observation = sensors.scan(self, spec, handle.get("turret_pivot"))
 		observation["combat"] = combat_state()
+	if not observation.has("objective"):
+		observation["objective"] = _objective_state()
 	return sensors.to_vector(observation, spec)
 
 func observation_size() -> int:
@@ -84,8 +87,29 @@ func observation_size() -> int:
 func get_spec_for_referee() -> TankSpec:
 	return spec
 
+## 夺点信息（公开信息：占点位置对所有队伍可见，不属于地图数据）
+func _objective_state() -> Dictionary:
+	var director := find_director()
+	if director == null or not director.has_method("get_objective_state"):
+		return {}
+	return director.get_objective_state(self)
+
+func objective_state() -> Dictionary:
+	return _objective_state()
+
+## 找自己所属场地的裁判（同场景多场地时不串台）
+func find_director() -> CombatDirector:
+	var node := get_parent()
+	while node != null:
+		if node is ArenaMain:
+			return (node as ArenaMain).combat
+		node = node.get_parent()
+	if not is_inside_tree():
+		return null
+	return get_tree().get_first_node_in_group(CombatDirector.GROUP) as CombatDirector
+
 func combat_state() -> Dictionary:
-	var director := get_tree().get_first_node_in_group(CombatDirector.GROUP) if is_inside_tree() else null
+	var director := find_director()
 	if director == null:
 		return {}
 	return director.get_unit_state(self)

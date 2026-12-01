@@ -11,9 +11,9 @@ godot-rl          ─┘                                  ↑
                                               传感器（只读物理）
 ```
 
-## 1. 观测定义（定长 = `16 + sensor_rays`）
+## 1. 观测定义（定长 = `24 + sensor_rays`）
 
-`TankEnv.observation_space()` 给出 `Box(size=16+rays, low=-2, high=2)`。索引顺序即定义，**改顺序等于改观测版本**：
+`TankEnv.observation_space()` 给出 `Box(size=24+rays, low=-2, high=2)`。索引顺序即定义，**改顺序等于改观测版本**：
 
 | 索引 | 含义 | 归一化 |
 |---|---|---|
@@ -29,6 +29,13 @@ godot-rl          ─┘                                  ↑
 | 12+rays | 是否有敌方接触 | 0/1 |
 | 13+rays | 接触距离 | `/ sensor_range` |
 | 14–15+rays | 接触方位 | `bearing_sin, bearing_cos`（相对车头） |
+| 16+rays | 到夺点距离 | `/ radius`，钳到 3 |
+| 17–18+rays | 夺点方位 | `bearing_sin, bearing_cos` |
+| 19+rays | 在圈内 | 0/1 |
+| 20+rays | 占领进度 | 0–1 |
+| 21+rays | 争夺中 | 0/1 |
+| 22+rays | 我方持有 | 0/1 |
+| 23+rays | 敌方持有 | 0/1 |
 
 默认 `sensor_rays = 9` → 观测 25 维。射线张角 110°、量程 = `spec.sensor_range`（20–80 m），
 都由 `TankLimits` 卡住，**任何队伍无法通过调参获得额外感知**。
@@ -86,7 +93,7 @@ import gymnasium as gym, numpy as np
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-OBS_DIM, ACT_DIM = 25, 4      # 25 = 16 + 9 条射线；换 sensor_rays 要同步
+OBS_DIM, ACT_DIM = 33, 4      # 33 = 24 + 9 条射线；换 sensor_rays 要同步
 
 class GodotTankEnv(gym.Env):
     def __init__(self, port=11008):

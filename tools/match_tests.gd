@@ -19,7 +19,10 @@ func suite(title: String) -> void:
 func _ready() -> void:
 	_test_config_file()
 	_test_slot_mapping()
+	_test_capture_point()
 	await _test_run_and_score()
+	await _test_rounds()
+	await _test_objective_integration()
 
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	# 哨兵：只有真正跑完才会打印。协程被提前掐断时它能立刻暴露"假绿"
@@ -182,3 +185,152 @@ func _test_run_and_score() -> void:
 	for row in (ran["teams"] as Array):
 		check(int((row as Dictionary)["survivors"]) == 1, "%s 存活 1 台" % str((row as Dictionary)["name"]))
 	check(int((ran["events"] as Dictionary)["hits"]) == 0, "没有命中事件")
+
+	arena.queue_free()
+	arena2.queue_free()
+	await get_tree().process_frame
+
+func _test_capture_point() -> void:
+	suite("夺点逻辑（纯逻辑，不含计分）")
+	var p := CapturePoint.new()
+	p.center = Vector3.ZERO
+	p.radius = 5.0
+	p.capture_sec = 2.0
+	p.decay_sec = 2.0
+
+	check(p.contains(Vector3(3.0, 0.0, 0.0)), "半径内判定为在圈内")
+	check(not p.contains(Vector3(6.0, 0.0, 0.0)), "半径外判定为不在圈内")
+	check(p.state == CapturePoint.STATE_NEUTRAL, "初始中立")
+	p.tick(0.5, {})
+	check(p.state == CapturePoint.STATE_NEUTRAL, "没人时保持中立")
+
+	# 一队独占 → 涨进度
+	for i in 8:
+		p.tick(0.25, {0: 1})
+	check(p.owner_team == 0, "独占 2 s 后归 team0（实际 owner=%d）" % p.owner_team)
+	check(p.state == CapturePoint.STATE_HELD, "状态变为 held")
+	var r := p.tick(0.25, {0: 2})
+	check(p.progress == 1.0 and p.owner_team == 0, "已占领后进度保持 1")
+
+	# 两队争夺 → 冻结，不会被抢
+	var frozen := p.progress
+	p.tick(0.5, {0: 1, 1: 1})
+	check(p.state == CapturePoint.STATE_CONTESTED, "两队同圈 → contended")
+	check(is_equal_approx(p.progress, frozen), "争夺时进度冻结")
+
+	# 敌方独占 → 先清零再从头涨
+	p.tick(0.5, {1: 1})
+	check(p.pending_team == 1 and p.progress < 0.5, "敌方开始抢点，进度从头来")
+	for i in 12:
+		p.tick(0.25, {1: 1})
+	check(p.owner_team == 1, "敌方抢满后易主（owner=%d）" % p.owner_team)
+
+	# 没人 → 衰减回中立
+	for i in 12:
+		p.tick(0.25, {})
+	check(p.state == CapturePoint.STATE_NEUTRAL and p.owner_team == -1, "无人后回落为中立")
+
+func _test_rounds() -> void:
+	suite("回合制与夺点计分")
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene, scene, scene], 5.0, 15)
+	cfg.rounds = 2
+	cfg.round_sec = 1.0
+	cfg.score_limit = 0.0
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var runner := MatchRunner.new()
+	add_child(runner)
+	runner.attach(arena, cfg)
+
+	# 计分累加：只有"独占且已占领"才加分
+	var ids_before := []
+	for i in 4:
+		var slot: SpawnSlot = arena.slots[i]
+		ids_before.append(slot.deployed_unit.get_instance_id() if is_instance_valid(slot.deployed_unit) else -1)
+	check(int(runner._best_round_score()) == 0, "开局没有得分")
+
+	arena.objective.owner_team = 0
+	arena.objective.state = CapturePoint.STATE_HELD
+	runner._accrue(1.5)
+	check(is_equal_approx(float(runner._round_score[0]), 1.5), "独占时按秒得分（%.1f）" % float(runner._round_score[0]))
+	check(int(runner._round_winner()) == 0, "有得分的队伍赢下该回合")
+
+	arena.objective.state = CapturePoint.STATE_CONTESTED
+	runner._accrue(1.0)
+	check(is_equal_approx(float(runner._round_score[0]), 1.5), "争夺时不加分")
+
+	arena.objective.owner_team = -1
+	arena.objective.state = CapturePoint.STATE_NEUTRAL
+	runner._accrue(1.0)
+	check(is_equal_approx(float(runner._round_score.get(1, 0.0)), 0.0), "中立时谁都不加分")
+
+	# 跑两个回合
+	var result := await runner.run()
+	check(int(result["rounds_configured"]) == 2, "配置了 2 个回合")
+	check((result["rounds"] as Array).size() == 2, "实际跑了 2 个回合（%d）" % (result["rounds"] as Array).size())
+	for row in (result["rounds"] as Array):
+		check(int((row as Dictionary)["winner_team"]) == -1, "木头车没人占点 → 每回合平局")
+	check(int(result["winner_team"]) == -1, "系列赛全平 → 平局")
+	for row in (result["teams"] as Array):
+		check(int((row as Dictionary)["round_wins"]) == 0, "%s 回合胜场 0" % str((row as Dictionary)["name"]))
+
+	# 回合重开会重新部署（新实例）
+	var ids_after := []
+	for i in 4:
+		var slot2: SpawnSlot = arena.slots[i]
+		ids_after.append(slot2.deployed_unit.get_instance_id() if is_instance_valid(slot2.deployed_unit) else -1)
+	check(ids_before != ids_after, "回合重开重新部署了车体")
+	check(arena.objective.owner_team == -1, "回合重开时夺点归零")
+
+	arena.queue_free()
+	await get_tree().process_frame
+
+func _test_objective_integration() -> void:
+	suite("夺点集成（裁判统计圈内单位 → 占领）")
+	var scene := _packed_tank()
+	var cfg := _config([scene, scene], 5.0, 15)
+	var arena := MatchRunner.build_arena(cfg)
+	add_child(arena)
+	await get_tree().process_frame
+	var director: CombatDirector = arena.combat
+	check(director != null and director.objective != null, "场地创建了夺点")
+	check(director.objective.owner_team == -1, "开局中立")
+
+	director.objective.capture_sec = 0.3
+	var changes: Array = []
+	director.objective_changed.connect(func(info: Dictionary) -> void: changes.append(info))
+
+	var slot: SpawnSlot = arena.slots[0]
+	var unit: Node3D = slot.deployed_unit
+	check(is_instance_valid(unit), "team0 有车可操作")
+	director.teleport_unit(unit, Vector3.ZERO)     # 挪进圈心（同步防瞬移基线）
+	for i in 40:
+		await get_tree().physics_frame
+	check(int(director.objective.owner_team) == 0, "team0 独占后占下夺点（owner=%d）" % director.objective.owner_team)
+	check(director.objective.state == CapturePoint.STATE_HELD, "状态 held")
+	check(changes.size() >= 1, "归属变化广播了事件（%d 次）" % changes.size())
+
+	# 敌方也进来 → 变成争夺
+	var enemy: Node3D = (arena.slots[MazeGenerator.SLOTS_PER_TEAM] as SpawnSlot).deployed_unit
+	director.teleport_unit(enemy, Vector3(1.0, 0.0, 0.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(director.objective.state == CapturePoint.STATE_CONTESTED, "两队同圈 → contested")
+
+	# 我方撤出 → 敌方独占开始抢点
+	director.teleport_unit(unit, Vector3(20.0, 0.0, 20.0))   # 撤出圈子（仍在场地内）
+	director.objective.capture_sec = 0.3
+	for i in 40:
+		await get_tree().physics_frame
+	check(int(director.objective.owner_team) == 1, "敌方抢下夺点（owner=%d）" % director.objective.owner_team)
+
+	# 观测里能读到夺点状态（用还在场的敌方车验证）
+	if is_instance_valid(enemy) and enemy.has_method("objective_state"):
+		var st: Dictionary = enemy.call("objective_state")
+		check(int(st.get("owner_team", -9)) == 1, "车辆观测读到「我方已持有」（owner=1）")
+		check(bool(st.get("inside", false)), "该车仍在圈内")
+
+	arena.queue_free()
+	await get_tree().process_frame

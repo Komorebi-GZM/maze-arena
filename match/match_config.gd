@@ -23,6 +23,8 @@ const TEAM_COUNT := 4
 const MAX_UNITS_PER_TEAM := 3
 const MIN_DURATION := 5.0
 const MAX_DURATION := 3600.0
+const MAX_ROUNDS := 7
+const MIN_ROUND_SEC := 5.0
 const MAZE_KEYS: Array[String] = [
 	"size", "width", "height", "cell_size", "wall_height", "braid", "base_size", "plaza_size",
 ]
@@ -32,6 +34,18 @@ var seed_value := 0
 var duration_sec := 120.0
 ## 可选的地图覆盖（只认 MAZE_KEYS）
 var maze: Dictionary = {}
+
+# —— 回合与计分（可通过 "rules" 覆盖）——
+## 回合数：1 就是"打一场"，>1 是系列赛
+var rounds := 1
+## 单回合时长；<= 0 时用 duration_sec
+var round_sec := 0.0
+## 单回合得分上限；<= 0 表示不设上限、按时间结束
+var score_limit := 0.0
+## 占领夺点所需秒数（中立 → 满进度）
+var capture_sec := 4.0
+## 持有时每秒得分
+var score_per_sec := 1.0
 ## [{"name": String, "color": String, "scenes": Array[PackedScene|Null]}]
 var teams: Array = []
 var source_path := ""
@@ -55,6 +69,13 @@ func from_dict(d: Dictionary) -> void:
 	schema = int(d.get("schema", SCHEMA))
 	seed_value = int(d.get("seed", 0))
 	duration_sec = float(d.get("duration_sec", 120.0))
+	var rules_in = d.get("rules", {})
+	if rules_in is Dictionary:
+		rounds = clampi(int((rules_in as Dictionary).get("rounds", rounds)), 1, MAX_ROUNDS)
+		round_sec = float((rules_in as Dictionary).get("round_sec", round_sec))
+		score_limit = float((rules_in as Dictionary).get("score_limit", score_limit))
+		capture_sec = float((rules_in as Dictionary).get("capture_sec", capture_sec))
+		score_per_sec = float((rules_in as Dictionary).get("score_per_sec", score_per_sec))
 	maze = {}
 	var maze_in = d.get("maze", {})
 	if maze_in is Dictionary:
@@ -92,6 +113,17 @@ func validate() -> Array[String]:
 		out.append("seed 必须是非负整数")
 	if duration_sec < MIN_DURATION or duration_sec > MAX_DURATION:
 		out.append("duration_sec=%.1f 不在 %.0f–%.0f" % [duration_sec, MIN_DURATION, MAX_DURATION])
+	if rounds < 1 or rounds > MAX_ROUNDS:
+		out.append("rounds=%d 不在 1–%d" % [rounds, MAX_ROUNDS])
+	var rs := effective_round_sec()
+	if rs < MIN_ROUND_SEC or rs > MAX_DURATION:
+		out.append("单回合时长 %.1f 不在 %.0f–%.0f" % [rs, MIN_ROUND_SEC, MAX_DURATION])
+	if score_limit < 0.0:
+		out.append("score_limit 不能为负")
+	if capture_sec < 0.5 or capture_sec > 60.0:
+		out.append("capture_sec=%.1f 不在 0.5–60" % capture_sec)
+	if score_per_sec <= 0.0:
+		out.append("score_per_sec 必须为正")
 	if teams.is_empty():
 		out.append("没有任何队伍")
 	if teams.size() > TEAM_COUNT:
@@ -126,6 +158,10 @@ func warnings() -> Array[String]:
 	if total == 0:
 		out.append("还没有任何队伍提交场景（配置里 units 全是空的）")
 	return out
+
+## 单回合实际时长（round_sec 没填就用 duration_sec）
+func effective_round_sec() -> float:
+	return round_sec if round_sec > 0.0 else duration_sec
 
 func unit_counts() -> Array[int]:
 	var counts: Array[int] = []

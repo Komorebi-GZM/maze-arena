@@ -367,10 +367,17 @@ func _test_control() -> void:
 	await get_tree().physics_frame
 	var vec := agent.observation_vector()
 	check(vec.size() == agent.observation_size(), "观测向量长度 = 声明长度（%d）" % vec.size())
-	check(vec.size() == 16 + int(spec.sensor_rays), "长度 = 16 + 射线数（%d）" % vec.size())
+	check(vec.size() == 24 + int(spec.sensor_rays), "长度 = 24 + 射线数（%d）" % vec.size())
 	check((agent.observation["rays"] as Array).size() == int(spec.sensor_rays), "射线数来自 spec")
 	check(agent.observation.has("back_ray"), "带一条背后射线（被贴脸时有感知）")
 	check(agent.observation["combat"].has("hull"), "观测里带裁判提供的部位血量")
+	var obj: Dictionary = agent.observation.get("objective", {})
+	check(not obj.is_empty(), "观测里带夺点信息")
+	check(obj.has("distance") and obj.has("bearing_sin") and obj.has("bearing_cos"),
+		"夺点信息含距离与方位")
+	check(float(obj["distance"]) > 0.0, "到夺点中心距离为正（%.1f）" % float(obj["distance"]))
+	check(bool(obj["inside"]), "测试车停在广场中心附近 → 在夺点圈内")
+	check(int(obj["owner_team"]) == -1, "刚开局夺点是中立的")
 
 	# —— 前进 ——
 	var start := agent.global_position

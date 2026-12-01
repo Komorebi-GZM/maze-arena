@@ -2,11 +2,37 @@
   "schema": 1,
   "seed": 424242,
   "duration_sec": 120,
-  "maze": { "size": 25, "braid": 0.3 },
+  "maze": {
+    "size": 25,
+    "braid": 0.3
+  },
   "teams": [
-    { "name": "Alpha", "color": "#5b8dd6", "units": [] },
-    { "name": "Bravo", "color": "#d6945b", "units": [] },
-    { "name": "Charlie", "color": "#6fb37a", "units": [] },
-    { "name": "Delta", "color": "#b06fa8", "units": [] }
-  ]
+    {
+      "name": "Alpha",
+      "color": "#5b8dd6",
+      "units": []
+    },
+    {
+      "name": "Bravo",
+      "color": "#d6945b",
+      "units": []
+    },
+    {
+      "name": "Charlie",
+      "color": "#6fb37a",
+      "units": []
+    },
+    {
+      "name": "Delta",
+      "color": "#b06fa8",
+      "units": []
+    }
+  ],
+  "rules": {
+    "rounds": 1,
+    "round_sec": 120,
+    "score_limit": 0,
+    "capture_sec": 4,
+    "score_per_sec": 1
+  }
 }

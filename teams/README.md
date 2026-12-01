@@ -33,7 +33,8 @@ bash tools/launch.sh match --config=teams/mytank/match.json --out=teams/mytank/r
 | 你自己 `match.json` 里**属于你**的 `units` | `tank/spec|build|control|rl/**`（共用的骨架） |
 | | 别人的 `teams/<别队>/**` |
 
-参数合规、动作协议、观测定义、比分口径都在 [比赛入口](../docs/match-entry.md) 里。
+目标：中央广场的**夺点圈**——独占并占领它才有分，光躲着不动一分拿不到。
+参数合规、动作协议、观测定义、夺点与比分口径都在 [比赛入口](../docs/match-entry.md) 里。
 参数上限与公平契约在 [坦克参数骨架](../docs/tank-skeleton.md)。
 
 ## 提交前自查清单

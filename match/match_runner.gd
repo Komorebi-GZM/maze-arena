@@ -24,6 +24,11 @@ var running := false
 
 var _kills := {}
 var _damage := {}
+var _score := {}
+var _round_score := {}
+var _round_wins := {}
+var _rounds: Array = []
+var _objective_changes := 0
 var _hits := 0
 var _deaths := 0
 var _violations := 0
@@ -54,32 +59,103 @@ func attach(arena_ref: ArenaMain, config_ref: MatchConfig) -> void:
 		director.unit_hit.connect(_on_hit)
 		director.unit_destroyed.connect(_on_destroyed)
 		director.rule_violation.connect(_on_violation)
+		if not director.objective_changed.is_connected(_on_objective_changed):
+			director.objective_changed.connect(_on_objective_changed)
 	_kills.clear()
 	_damage.clear()
+	_score.clear()
+	_round_wins.clear()
+	_rounds.clear()
+	_objective_changes = 0
 	for i in config.teams.size():
 		_kills[i] = 0
 		_damage[i] = 0.0
+		_score[i] = 0.0
+		_round_wins[i] = 0
+		_round_score[i] = 0.0
 
-## 跑完一场（或到 max_sec 提前收）。全部队伍只剩一队时提前结束。
+## 跑完所有回合（或到 max_sec 提前收）。每回合重新部署、夺点归零。
 func run(max_sec := -1.0) -> Dictionary:
 	if arena == null or config == null:
 		return {}
 	running = true
-	var limit := config.duration_sec
-	if max_sec >= 0.0:
-		limit = minf(max_sec, limit)
-	var dt := 1.0 / maxf(float(Engine.physics_ticks_per_second), 1.0)
-	var elapsed := 0.0
-	while elapsed < limit:
-		await get_tree().physics_frame
-		elapsed += dt
-		_elapsed = elapsed
-		if _teams_alive() <= 1:
+	_elapsed = 0.0
+	for index in config.rounds:
+		await _run_round(index, max_sec)
+		if max_sec >= 0.0 and _elapsed >= max_sec:
 			break
 	running = false
 	_result = to_dict()
 	match_finished.emit(_result)
 	return _result
+
+func _run_round(index: int, max_sec: float) -> void:
+	arena.redeploy()
+	_round_score.clear()
+	for i in config.teams.size():
+		_round_score[i] = 0.0
+	var dt := 1.0 / maxf(float(Engine.physics_ticks_per_second), 1.0)
+	var limit := config.effective_round_sec()
+	if max_sec >= 0.0:
+		limit = minf(limit, maxf(max_sec - _elapsed, dt))
+	var sec := 0.0
+	while sec < limit:
+		await get_tree().physics_frame
+		sec += dt
+		_accrue(dt)
+		if config.score_limit > 0.0 and _best_round_score() >= config.score_limit:
+			break
+		if _teams_alive() <= 1:
+			break
+	_elapsed += sec
+	var winner := _round_winner()
+	_rounds.append({
+		"index": index,
+		"sec": snappedf(sec, 0.01),
+		"score": _round_score.duplicate(),
+		"winner_team": winner,
+	})
+	if winner >= 0:
+		_round_wins[winner] = int(_round_wins.get(winner, 0)) + 1
+	for i in config.teams.size():
+		_score[i] = float(_score.get(i, 0.0)) + float(_round_score.get(i, 0.0))
+
+## 夺点计分：只有"独占且已占领"才加分；争夺/衰减都不加
+func _accrue(dt: float) -> void:
+	if director == null or director.objective == null:
+		return
+	var point := director.objective
+	if point.state != CapturePoint.STATE_HELD:
+		return
+	var owner := point.owner_team
+	if owner < 0 or owner >= config.teams.size():
+		return
+	_round_score[owner] = float(_round_score.get(owner, 0.0)) + config.score_per_sec * dt
+
+func _best_round_score() -> float:
+	var best := 0.0
+	for team in _round_score.keys():
+		best = maxf(best, float(_round_score[team]))
+	return best
+
+## 回合胜者：得分最高；平手看存活；再平看本回合伤害（没有就判平）
+func _round_winner() -> int:
+	var best := -1
+	var best_score := 0.0
+	var tie := false
+	for i in config.teams.size():
+		var s := float(_round_score.get(i, 0.0))
+		if s > best_score + 0.001:
+			best_score = s
+			best = i
+			tie = false
+		elif absf(s - best_score) <= 0.001 and s > 0.001:
+			tie = true
+	if tie:
+		return -1
+	if best_score <= 0.001:
+		return -1
+	return best
 
 ## 只检查部署，不打。返回 {"ok", "deployed", "rejected", "slots": [...]}
 func check() -> Dictionary:
@@ -127,6 +203,8 @@ func to_dict() -> Dictionary:
 			"kills": int(_kills.get(i, 0)),
 			"damage": snappedf(float(_damage.get(i, 0.0)), 0.1),
 			"survivors": _alive_of_team(i),
+			"score": snappedf(float(_score.get(i, 0.0)), 0.1),
+			"round_wins": int(_round_wins.get(i, 0)),
 		})
 	var ranking := _rank(rows)
 	var winner := -1
@@ -142,6 +220,8 @@ func to_dict() -> Dictionary:
 		"duration_sec": config.duration_sec,
 		"elapsed_sec": snappedf(_elapsed, 0.01),
 		"units_per_team": config.units_per_team(),
+		"rounds_configured": config.rounds,
+		"rounds": _rounds.duplicate(true),
 		"teams": rows,
 		"ranking": ranking,
 		"winner_team": winner,
@@ -149,6 +229,7 @@ func to_dict() -> Dictionary:
 			"hits": _hits,
 			"deaths": _deaths,
 			"violations": _violations,
+			"objective_changes": _objective_changes,
 			"deployed": total_deployed,
 			"rejected": _rejected_count(),
 		},
@@ -172,6 +253,9 @@ func _on_destroyed(info: Dictionary) -> void:
 
 func _on_violation(_info: Dictionary) -> void:
 	_violations += 1
+
+func _on_objective_changed(_info: Dictionary) -> void:
+	_objective_changes += 1
 
 # ---------------- 统计 ----------------
 
@@ -231,7 +315,12 @@ func _rank(rows: Array) -> Array:
 	idx.sort_custom(func(a: int, b: int) -> bool: return _better(rows[a] as Dictionary, rows[b] as Dictionary))
 	return idx
 
+## 系列赛排序：回合胜场 ↓ → 总得分 ↓ → 击杀 ↓ → 存活 ↓
 func _strictly_better(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["round_wins"]) != int(b["round_wins"]):
+		return int(a["round_wins"]) > int(b["round_wins"])
+	if not is_equal_approx(float(a["score"]), float(b["score"])):
+		return float(a["score"]) > float(b["score"])
 	if int(a["kills"]) != int(b["kills"]):
 		return int(a["kills"]) > int(b["kills"])
 	if not is_equal_approx(float(a["damage"]), float(b["damage"])):
@@ -239,6 +328,10 @@ func _strictly_better(a: Dictionary, b: Dictionary) -> bool:
 	return int(a["survivors"]) > int(b["survivors"])
 
 func _better(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["round_wins"]) != int(b["round_wins"]):
+		return int(a["round_wins"]) > int(b["round_wins"])
+	if not is_equal_approx(float(a["score"]), float(b["score"])):
+		return float(a["score"]) > float(b["score"])
 	if int(a["kills"]) != int(b["kills"]):
 		return int(a["kills"]) > int(b["kills"])
 	if not is_equal_approx(float(a["damage"]), float(b["damage"])):

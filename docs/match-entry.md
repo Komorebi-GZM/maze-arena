@@ -107,6 +107,7 @@ sensor_range = 55.0
 | `contact.bearing_sin` | `float` | 方位叉乘：**> 0 在右，< 0 在左**（与 `steer > 0` 同号） |
 | `contact.bearing_cos` | `float` | 方位点乘：1 = 正前方 |
 | `combat` | `Dictionary` | 裁判状态，见下表 |
+| `objective` | `Dictionary` | 夺点状态，见"目标"一节（空字典 = 场地没有夺点） |
 
 `combat`（来自 `CombatDirector.get_unit_state()`）：
 
@@ -121,12 +122,33 @@ sensor_range = 55.0
 | `violations` | 违规计数 `{speed,height,step,bounds}` |
 | `team` / `zone_source` | 队伍号 / 部位判定来源（`declared` 或 `geometry`） |
 
+### 3.0 目标（夺点）
+
+场地中央广场有一个**夺点圈**（半径 ≈ 广场尺寸 × 0.35，默认 25 格图约 8.75 m）。
+占点位置对四队都是公开信息（类似小地图上的旗子），**不属于地图数据**。
+
+规则：圈内只有一队 → 进度朝它涨满即占领；两队以上 → 争夺，进度冻结；没人 → 回落至中立。
+**只有"独占且已占领"才得分**（每秒 1 分），争夺时不加分——所以躲着不动一分也拿不到。
+
+`obs["objective"]`：
+
+| 键 | 含义 |
+|---|---|
+| `distance` | 到圈心距离（m） |
+| `bearing_sin` / `bearing_cos` | 圈心方位（与 `steer > 0` 同号；cos=1 表示正前方） |
+| `inside` | 是否已在圈内 |
+| `owner_team` | 当前归属（-1 = 中立） |
+| `state` | `neutral` / `capturing` / `held` / `contested` / `decaying` |
+| `progress` | 当前进度 0–1 |
+| `radius` | 圈半径 |
+| `my_team` | 自己队伍号 |
+
 > 观测**只来自物理射线与裁判状态**，不含地图、不含对手内部状态。
 > 训练时你可以读整张图当"上帝"，但 policy 的输入里没有——这条是公平性的底线。
 
 ### 3.1 定长向量（给 RL 用）
 
-`agent.observation_vector()` 返回 `PackedFloat32Array`，长度 `16 + sensor_rays`：
+`agent.observation_vector()` 返回 `PackedFloat32Array`，长度 `24 + sensor_rays`：
 
 | 索引 | 内容 | 索引 | 内容 |
 |---|---|---|---|
@@ -136,7 +158,14 @@ sensor_range = 55.0
 | 5 | 存活（0/1） | 13+rays | 接触距离 / `sensor_range` |
 | 6 | 能开火（0/1） | 14+rays | `bearing_sin` |
 | 7 | 冷却剩余 / 4 s | 15+rays | `bearing_cos` |
-| 8–10 | 车体/炮塔/履带 HP 归一化 | | |
+| 8–10 | 车体/炮塔/履带 HP 归一化 | 16+rays | 到圈心距离 / 半径（钳到 3） |
+| | | 17+rays | 圈心方位 `bearing_sin` |
+| | | 18+rays | 圈心方位 `bearing_cos` |
+| | | 19+rays | 是否在圈内（0/1） |
+| | | 20+rays | 占领进度（0–1） |
+| | | 21+rays | 是否争夺中（0/1） |
+| | | 22+rays | 我方持有（0/1） |
+| | | 23+rays | 敌方持有（0/1） |
 
 ---
 
@@ -185,6 +214,7 @@ TankControl.action(throttle, steer, turret, fire, weapon)
   "seed": 424242,
   "duration_sec": 120,
   "maze": { "size": 25, "braid": 0.3 },
+  "rules": { "rounds": 3, "round_sec": 90, "score_limit": 0, "capture_sec": 4 },
   "teams": [
     { "name": "Alpha",   "color": "#5b8dd6", "units": ["res://teams/alpha/a.tscn"] },
     { "name": "Bravo",   "color": "#d6945b", "units": ["res://teams/bravo/b.tscn"] },
@@ -199,6 +229,11 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 | `seed` | 地图种子；同种子必得同图（清单里有 `grid.hash` 可核对） |
 | `duration_sec` | 比赛时长（5–3600），只剩一队存活时会提前结束 |
 | `maze` | 可选覆盖：`size`/`cell_size`/`wall_height`/`braid`/`base_size`/`plaza_size` |
+| `rules.rounds` | 回合数 1–7；1 = 单场，>1 = 系列赛（每回合重新部署、夺点归零） |
+| `rules.round_sec` | 单回合时长（≤0 则用 `duration_sec`） |
+| `rules.score_limit` | 单回合得分上限（0 = 不设限，按时间结束） |
+| `rules.capture_sec` | 占点所需秒数 |
+| `rules.score_per_sec` | 持有时每秒得分 |
 | `teams[].units` | 该队提交的场景，**最多 3 个**；顺序对应槽位 0/1/2 |
 
 槽位编号是 `team*3 + slot`（team2 的 unit1 = 槽位 7）。
@@ -214,21 +249,29 @@ TankControl.action(throttle, steer, turret, fire, weapon)
 {
   "schema": 1, "seed": 424242, "duration_sec": 120, "elapsed_sec": 120.0,
   "units_per_team": 1,
+  "rounds_configured": 3,
+  "rounds": [
+    {"index": 0, "sec": 90.0, "score": {"0": 47.0, "1": 0.0}, "winner_team": 0}
+  ],
   "teams": [
-    {"index": 0, "name": "Alpha", "deployed": 1, "kills": 2, "damage": 210.4, "survivors": 1}
+    {"index": 0, "name": "Alpha", "deployed": 1, "kills": 2, "damage": 210.4,
+     "survivors": 1, "score": 47.0, "round_wins": 2}
   ],
   "ranking": [0, 3, 1, 2],
   "winner_team": 0,
-  "events": {"hits": 37, "deaths": 3, "violations": 0, "deployed": 4, "rejected": 0}
+  "events": {"hits": 37, "deaths": 3, "violations": 0, "objective_changes": 5,
+             "deployed": 4, "rejected": 0}
 }
 ```
 
 | 字段 | 含义 |
 |---|---|
+| `round_wins` | 赢下的回合数（系列赛的主排序键） |
+| `score` | 夺点累计得分（每回合累加） |
 | `kills` | 我造成的、导致对方阵亡的命中数（按 `attacker_team` 归属） |
 | `damage` | 我对**敌方**造成的伤害累计（友军/保护期/0 伤害不计） |
 | `survivors` | 结束时我队还活着几台 |
-| `ranking` | 击杀 ↓ → 伤害 ↓ → 存活 ↓；全平按队伍序号稳定排序 |
+| `ranking` | 回合胜场 ↓ → 总得分 ↓ → 击杀 ↓ → 伤害 ↓ → 存活 ↓；全平按队伍序号稳定排序 |
 | `winner_team` | 只有"确有优势"才算赢，全平是 `-1` |
 | `events.rejected` | 被拒绝部署的单位数（> 0 时命令退出码为 1） |
 
@@ -285,6 +328,29 @@ python3 examples/rl/evaluate.py --config teams/mytank/match.json --seeds 1-20 --
 > 但不能阻止一段代码去偷看。这条信任成本由赛制（代码公开评审 + 同预算）承担。
 
 ---
+
+## 10.1 打目标的示例
+
+```gdscript
+extends TankAgent
+
+func _decide(obs: Dictionary) -> Dictionary:
+	var zone: Dictionary = obs.get("objective", {})
+	var contact: Dictionary = obs.get("contact", {})
+	# 有敌人：先打
+	if not contact.is_empty():
+		return TankControl.action(0.0, 0.0, signf(float(contact["bearing_sin"])), true, "ap")
+	if zone.is_empty():
+		return TankControl.action(0.5, 0.0, 0.0, false)
+	if bool(zone["inside"]):
+		return TankControl.action(0.0, 0.0, 0.0, false)   # 站住圈里拿分
+	# 没在圈里：一边朝圈心方向转向，一边看前向射线决定敢不敢踩油门
+	var front: float = obs["rays"][int(obs["rays"].size()) / 2]
+	var throttle := 0.8 if front > 0.35 else -0.4        # 前面堵了就倒一点再转
+	return TankControl.action(throttle, signf(float(zone["bearing_sin"])), 0.0, false)
+```
+
+（真正的寻路是你们算法的核心：场地只给射线和夺点方位，不给地图。）
 
 ## 11. 已知边界（不是 bug，是当前阶段的取舍）
 

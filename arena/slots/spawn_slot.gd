@@ -9,6 +9,18 @@ var deployed_unit: Node3D = null
 ## 最近一次部署失败的原因（空 = 没被拒）。队伍排错要看这个，不能只靠 stderr。
 var last_error := ""
 
+## 找到"自己所属场地"的裁判：同场景可能有多个场地（工具/测试），
+## 不能盲取 group 里的第一个，否则单位会登记到别人的裁判上。
+func find_director() -> CombatDirector:
+	var node := get_parent()
+	while node != null:
+		if node is ArenaMain:
+			return (node as ArenaMain).combat
+		node = node.get_parent()
+	if not is_inside_tree():
+		return null
+	return get_tree().get_first_node_in_group(CombatDirector.GROUP) as CombatDirector
+
 ## 尝试部署；成功返回实例，失败返回 null 并打印全部拒绝原因。
 func deploy() -> Node3D:
 	last_error = ""
@@ -38,7 +50,7 @@ func deploy() -> Node3D:
 		remove_child(instance)
 		instance.free()
 		return null
-	var director := get_tree().get_first_node_in_group(CombatDirector.GROUP)
+	var director := find_director()
 	if director != null:
 		var reg: Dictionary = director.register_unit(instance, team_index)
 		if not reg.get("ok", false):

@@ -18,6 +18,8 @@ const MOTION_DIM := 5
 ## 战斗状态维数：alive / can_fire / cooldown / hull / turret / track
 const COMBAT_DIM := 6
 const BACK_RAY_DIM := 1
+## 夺点观测：距离/方位/在圈内/进度/争夺/我方持有/敌方持有
+const OBJECTIVE_DIM := 8
 
 ## 部位满血值从裁判规则读（硬编码会在规则改动时静默失真）
 var _rules: CombatRules
@@ -28,7 +30,7 @@ func _limits() -> CombatRules:
 	return _rules
 
 func vector_size(spec: TankSpec) -> int:
-	return MOTION_DIM + COMBAT_DIM + int(spec.sensor_rays) + BACK_RAY_DIM + CONTACT_DIM
+	return MOTION_DIM + COMBAT_DIM + int(spec.sensor_rays) + BACK_RAY_DIM + CONTACT_DIM + OBJECTIVE_DIM
 
 ## 扫描一次：返回几何观测（不含战斗状态，由调用方补充）
 func scan(unit: CollisionObject3D, spec: TankSpec, turret: Node3D = null, mask: int = 1 | 2) -> Dictionary:
@@ -128,6 +130,24 @@ func to_vector(obs: Dictionary, spec: TankSpec) -> PackedFloat32Array:
 	for r in (obs.get("rays", []) as Array):
 		out.append(float(r))
 	out.append(float(obs.get("back_ray", MISS_VALUE)))
+
+	var objective: Dictionary = obs.get("objective", {})
+	if objective.is_empty():
+		for i in OBJECTIVE_DIM:
+			out.append(0.0)
+	else:
+		var radius := maxf(float(objective.get("radius", 8.0)), 0.001)
+		out.append(clampf(float(objective.get("distance", radius)) / radius, 0.0, 3.0))
+		out.append(float(objective.get("bearing_sin", 0.0)))
+		out.append(float(objective.get("bearing_cos", 0.0)))
+		out.append(1.0 if bool(objective.get("inside", false)) else 0.0)
+		out.append(clampf(float(objective.get("progress", 0.0)), 0.0, 1.0))
+		var state := str(objective.get("state", "neutral"))
+		out.append(1.0 if state == "contested" else 0.0)
+		var owner := int(objective.get("owner_team", -1))
+		var my_team := int(objective.get("my_team", -1))
+		out.append(1.0 if owner >= 0 and owner == my_team else 0.0)
+		out.append(1.0 if owner >= 0 and owner != my_team else 0.0)
 
 	var contact: Dictionary = obs.get("contact", {})
 	if contact.is_empty():

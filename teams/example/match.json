@@ -34,5 +34,12 @@
         "res://teams/_template/tank_template.tscn"
       ]
     }
-  ]
+  ],
+  "rules": {
+    "rounds": 3,
+    "round_sec": 7,
+    "score_limit": 0,
+    "capture_sec": 4,
+    "score_per_sec": 1
+  }
 }

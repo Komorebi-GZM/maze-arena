@@ -116,13 +116,24 @@ func _ready() -> void:
 
 func _print_summary(result: Dictionary) -> void:
 	var teams: Array = result["teams"]
-	print("比分（seed=%d，时长 %.1f s，实际 %.1f s）：" % [
-		int(result["seed"]), float(result["duration_sec"]), float(result["elapsed_sec"])])
+	var rounds: Array = result["rounds"]
+	var secs := 0.0
+	for r in rounds:
+		secs += float((r as Dictionary)["sec"])
+	print("比分（seed=%d，回合 %d，实际 %.1f s）：" % [
+		int(result["seed"]), int(result["rounds_configured"]), secs])
 	for row in teams:
 		var t: Dictionary = row
-		print("  %-10s 击杀 %-3d 伤害 %-7.1f 存活 %d/%d" % [
-			str(t["name"]), int(t["kills"]), float(t["damage"]),
-			int(t["survivors"]), int(t["deployed"])])
+		print("  %-10s 胜场 %-2d 得分 %-6.1f 击杀 %-3d 伤害 %-7.1f 存活 %d/%d" % [
+			str(t["name"]), int(t["round_wins"]), float(t["score"]),
+			int(t["kills"]), float(t["damage"]), int(t["survivors"]), int(t["deployed"])])
+	if not rounds.is_empty():
+		var bits := []
+		for r in rounds:
+			var d: Dictionary = r
+			var w := int(d["winner_team"])
+			bits.append("R%d:%s" % [int(d["index"]) + 1, "平" if w < 0 else str(teams[w]["name"])])
+		print("  回合：" + "  ".join(PackedStringArray(bits)))
 	var winner := int(result["winner_team"])
 	if winner < 0:
 		print("  结果：平局（或没有分出胜负）")

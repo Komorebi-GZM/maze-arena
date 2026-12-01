@@ -12,8 +12,11 @@ const LAYER_UNITS := 2
 signal unit_hit(info: Dictionary)
 signal unit_destroyed(info: Dictionary)
 signal rule_violation(info: Dictionary)
+signal objective_changed(info: Dictionary)
 
 var rules := CombatRules.new()
+## 夺点（可空）：场地只负责物理事实，计分规则在 match/ 里
+var objective: CapturePoint = null
 
 var _units := {}
 var _bounds := 62.5
@@ -25,6 +28,39 @@ func _ready() -> void:
 func configure(grid: MazeGrid, config: MazeConfig) -> void:
 	var cfg := config.normalized()
 	_bounds = float(grid.width) * cfg.cell_size * 0.5
+
+func set_objective(point: CapturePoint) -> void:
+	objective = point
+
+## 某个单位眼里的夺点：距离/方位/是否在圈内/归属/进度（公开信息，不是地图数据）
+func get_objective_state(unit: Node3D) -> Dictionary:
+	if objective == null or not is_instance_valid(unit):
+		return {}
+	var st = _state_of(unit)
+	var pos := unit.global_position
+	var to_center := objective.center - pos
+	to_center.y = 0.0
+	var dist := to_center.length()
+	var fwd := unit.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+	var dir := to_center / maxf(dist, 0.001)
+	var my_team := -1
+	if st != null:
+		my_team = st.team
+	return {
+		"distance": dist,
+		"bearing_sin": fwd.cross(dir).y,
+		"bearing_cos": fwd.dot(dir),
+		"inside": objective.contains(pos),
+		"owner_team": objective.owner_team,
+		"state": objective.state,
+		"progress": objective.progress,
+		"radius": objective.radius,
+		"my_team": my_team,
+	}
 
 # ---------------- 登记 ----------------
 
@@ -72,6 +108,15 @@ func clear_protection(unit: Node3D) -> void:
 ## 当前登记在册的单位数（阵亡/销毁的单位会即时摘除）。
 func get_unit_count() -> int:
 	return _units.size()
+
+## 仅工具/测试/回合摆位用：瞬移并同步"防瞬移"基线，否则会被 _enforce 弹回去
+func teleport_unit(unit: Node3D, pos: Vector3) -> void:
+	if not is_instance_valid(unit):
+		return
+	var st = _state_of(unit)
+	if st != null:
+		st.last_pos = pos
+	(unit as Node3D).global_position = pos
 
 func get_unit_state(unit: Node3D) -> Dictionary:
 	var st = _state_of(unit)
@@ -219,6 +264,32 @@ func _physics_process(delta: float) -> void:
 		_enforce(unit as Node3D, st)
 	for id in dead:
 		_units.erase(id)
+	_tick_objective(delta)
+
+## 统计圈内存活单位 → 交给 CapturePoint 推进；归属变化时广播
+func _tick_objective(delta: float) -> void:
+	if objective == null:
+		return
+	var presence := {}
+	for id in _units.keys():
+		var st: UnitState = _units[id]
+		if not st.alive:
+			continue
+		var unit = instance_from_id(id)
+		if not is_instance_valid(unit) or not (unit is Node3D):
+			continue
+		if not objective.contains((unit as Node3D).global_position):
+			continue
+		presence[st.team] = int(presence.get(st.team, 0)) + 1
+	var previous := objective.owner_team
+	var result := objective.tick(delta, presence)
+	if bool(result["changed"]):
+		objective_changed.emit({
+			"previous_owner": previous,
+			"owner_team": objective.owner_team,
+			"state": objective.state,
+			"progress": objective.progress,
+		})
 
 func _enforce(unit: Node3D, st: UnitState) -> void:
 	if not st.alive:
