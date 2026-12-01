@@ -18,6 +18,7 @@ func _ready() -> void:
 	test_config()
 	test_grid()
 	test_generator()
+	test_layout()
 	print("\n%d checks, %d failed" % [_checks, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 
@@ -88,3 +89,47 @@ func _all_reachable(g: MazeGrid) -> bool:
 				seen[n] = true
 				stack.append(n)
 	return seen.size() == open.size()
+
+func test_layout() -> void:
+	suite("基地/广场/出生点/环路")
+	var cfg := MazeConfig.new().normalized()
+	var g := MazeGenerator.generate(cfg, 7)
+	var corners := [Vector2i(1, 1), Vector2i(21, 1), Vector2i(21, 21), Vector2i(1, 21)]
+	var bases_ok := true
+	for c in corners:
+		for dy in 3:
+			for dx in 3:
+				if not g.is_open(c.x + dx, c.y + dy):
+					bases_ok = false
+	check(bases_ok, "四角基地 3x3 全开")
+	var plaza_ok := true
+	for y in range(10, 15):
+		for x in range(10, 15):
+			if not g.is_open(x, y):
+				plaza_ok = false
+	check(plaza_ok, "中央广场 5x5 全开")
+	check(g.spawn_cells.size() == 12, "出生点 12 个（4 队 x 3）")
+	var rotated_ok := true
+	for c in g.spawn_cells:
+		var r := MazeGenerator.rotate_cw(c, 25)
+		if not g.spawn_cells.has(r):
+			rotated_ok = false
+	check(rotated_ok, "出生点集合旋转对称")
+	var ratio := _dead_end_ratio(g)
+	check(ratio <= 0.12, "死胡同占比 %.1f%% <= 12%%" % (ratio * 100.0))
+	check(_all_reachable(g), "后处理后仍全连通")
+
+func _dead_end_ratio(g: MazeGrid) -> float:
+	var rooms: Array[Vector2i] = []
+	for y in range(1, g.height - 1, 2):
+		for x in range(1, g.width - 1, 2):
+			rooms.append(Vector2i(x, y))
+	var dead := 0
+	for r in rooms:
+		var deg := 0
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if g.is_open(r.x + d.x, r.y + d.y):
+				deg += 1
+		if deg <= 1:
+			dead += 1
+	return float(dead) / float(rooms.size())
