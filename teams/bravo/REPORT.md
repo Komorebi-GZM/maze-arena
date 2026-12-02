@@ -1,4 +1,4 @@
-无完整训练。本机 Python 3.15 无 stable-baselines3，policy.json 为 obs33/action4 占位，source=placeholder，战术接管。导出后删除 source 即改走网络。
+最长缝贪心主控。policy_weight 默认 0，只在大于 0 时混油门/转向（上限 0.35）。删掉 policy.json 的 source 也不会把车交给网络。远程再训，本机不跑 40 万步。
 
 机动 49.9、火力 10.4、防护 10。车高 1.22，水平弹越顶，用机枪。
 

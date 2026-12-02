@@ -20,15 +20,15 @@
   },
   "teams": [
     {
-      "name": "Bravo",
+      "name": "bravo",
       "color": "#d6945b",
       "units": [
         "res://teams/bravo/tank.tscn"
       ]
     },
     {
-      "name": "Bravo",
-      "color": "#d6945b",
+      "name": "Alpha",
+      "color": "#5b8dd6",
       "units": [
         "res://teams/_template/tank_template.tscn"
       ]
