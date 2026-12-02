@@ -111,7 +111,7 @@ bash tools/tournament.sh --seeds=1-20
 它做的事（每步都有输出，任何一步失败就停）：
 
 1. 读 `teams/final.json`，从 `units` 里解析出四个队目录；发现 `_template` / `example` 直接拒（说明有队没交）
-2. 每个 `origin/team/<id>` 做 **diff 范围审计**：`base...branch` 里除 `teams/<id>/**` 之外必须为空
+2. 每个 `origin/team/<id>` 做 **diff 范围审计**（四条分支已预建在远端，起点都是冻结基线：`base...branch` 里除 `teams/<id>/**` 之外必须为空
 3. 在 `/tmp` 建一个**隔离工作树**（detached 到基准 tag），只把四队的 `teams/<id>/` 拷进去
 4. 跑 `seeds 1-20`，每场结果落 `results/<时间戳>/seed-<n>.json`
 5. `standings.gd` 汇总 → `standings.md` / `standings.csv` / `provenance.json`

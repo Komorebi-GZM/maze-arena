@@ -7,6 +7,7 @@
 #   bash tools/clean_workspace.sh --apply --dist      # 连 dist/*.zip 一起删（可用 git archive 重生成）
 #   bash tools/clean_workspace.sh --apply --gc        # 顺手 git gc --prune=now（清掉 force-retag 的悬空对象）
 #
+# 投放目录 participant/ 自 v0.2.3 起废弃（见 docs/layout.md），此脚本只做兜底结转。
 # 安全线：只有 archive/submissions/<TEAM>/ 与投放目录逐字节一致时，才允许删该投放目录；
 #         participant/CHARLIE、participant/DELTA 这类还在写的目录不会被碰。
 set -uo pipefail
