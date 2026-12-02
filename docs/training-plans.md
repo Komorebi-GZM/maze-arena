@@ -56,32 +56,29 @@ bash tools/launch.sh policy --policy=teams/bravo/policy.json
 
 ## CHARLIE
 
-没有 `REPORT.md`；下列内容据其交付文件自述。
+有 `REPORT.md` 与 `TRAIN_PLAN.md`（后者是它自己写的训练需求文档）。
 
-`policy.json` 头部：
+`REPORT.md` 原文：
 
-```json
-{"untrained_placeholder": true, "obs_size": 41, "action_size": 4, "layers": [...]}
-```
+> - 思路：未本地训，`policy.json`占位；`tank.gd`可切已训权重，占位态用访问记忆寻路、炮塔自瞄与近距`mg`。
+> - 参数：机49.8(13.9m/s,87°/s,塔60°/s),火28.2/防30.3(总108.3),1.84×1.24×2.42,17线80m。
+> - 自检：`check`/`policy`过，20局胜19，0违规。
 
-`tank.gd` 的切换逻辑（原文）：
+`TRAIN_PLAN.md` 里它给出的训练策略（原文要点）：
 
-```gdscript
-func _after_build() -> void:
-	_policy.load_json(POLICY_PATH)
-	_use_trained_policy = false
-	if _policy.ready:
-		var text := FileAccess.get_file_as_string(POLICY_PATH)
-		var parsed = JSON.parse_string(text)
-		if parsed is Dictionary and not bool((parsed as Dictionary).get("untrained_placeholder", false)):
-			_use_trained_policy = true
-```
+1. **网络与超参**：`net_arch=[64,64]`（`tanh`，匹配 `MLPPolicy`）；
+   `n_steps=2048, batch_size=256, gamma=0.99, gae_lambda=0.95, lr=3e-4, ent_coef=0.01, repeat=4`。
+2. **观测维度对齐**：训练时给 `rl_bridge.tscn` 追加 `--spec=teams/charlie/spec.tres`，
+   直接用 17 射线 / 41 维 / 80 m；若用默认 `train_ppo.py`（33 维 / 9 射线），
+   `tank.gd` 会把 17 条射线等间隔抽样成 9 条来兼容。
+3. **多图域随机化**：每局 `reset(seed)` 用不同正整数，避免背图。
+4. **多进程提速**：`--port=11008..11015` 起 4–8 个 `rl_bridge` 配 `SubprocVecEnv`。
+5. **动作后处理（可选）**：`MLPPolicy.act()` 只输出 `ap`；若要近战 DPS，可在
+   `_policy_decide()` 里保留网络输出、只把武器位按距离映射成 `mg`。
+6. **训后验收门禁**（它给的四条）：`policy` → `check` → `match` → `evaluate.py --seeds 1-20`。
 
-权重兼容（原文）：`obs_size == 41` 直接吃；`obs_size == 33` 时把 17 条射线降采样成 9 条再吃。
-
-spec 自述：`primary_weapon = ap`、`max_speed = 13.9`、`sensor_range = 80.0`、`sensor_rays = 17`。
-
-要求（由其代码逻辑决定）：训练导出后去掉 `untrained_placeholder`。
+切换逻辑（`tank.gd` 原文）：`policy.json` 含 `"untrained_placeholder": true` 时走战术，
+训练导出后去掉该键即 `_use_trained_policy = true`。
 
 ## 三队要求的差异（事实清单）
 
