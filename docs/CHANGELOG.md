@@ -1,5 +1,20 @@
 # 变更与存档
 
+## v0.2.4 — 2026-12-02（训练桥接线修复 + R1 判定）
+
+规则数值不变（仍与 v0.2.1 一致），只修训练环境与比赛环境的不一致，并记录第一轮训练判定。
+
+- **修**：`tools/rl_bridge.gd` 出生位默认从 `team*3` 改为 `team`。`team*3` 是"一队三车"的槽位约定，
+  而 `teams/final.json` 是**一车/队**：BRAVO/CHARLIE/DELTA 之前是在自己比赛里永远站不到的位置上训练。
+  新增 `--spawn=` 显式覆盖。
+- **新**：`--opponent_scene=res://teams/<id>/tank.tscn` 把一支真车（带它自己的 AI）放到对角 slot 当对手；
+  每回合 `reset` 会把它摆回出生点并满血重新登记（否则换图后会卡在墙里）。
+  `godot_env.py` / `train_ppo.py` 同步暴露 `team / spawn / size / opponent_scene` 四个参数。
+- **判定**：`docs/decisions/2026-12-02-r1-training-verdict.md` —— 四队 R1 训练提交**全部打回**：
+  ALPHA 91.6→0、CHARLIE 65.3→0、BRAVO 3.7→0、DELTA 0→0（官方 25×25，seeds 1-5，单变量对照）。
+  合规无问题（6/6 门禁全绿），问题在"删掉门控键后 policy 独占且输出近似常量"。
+- **证据**：R1 分支头保留 tag `r1/alpha` `r1/bravo` `r1/charlie` `r1/delta`。
+
 ## v0.2.3 — 2026-12-02（训练环境修复）
 
 规则数值与 v0.2.1/v0.2.2 完全一致，只修共用训练环境的 bug。

@@ -32,6 +32,11 @@ def main():
     ap.add_argument("--out", default="", help="模型 .zip 存哪")
     ap.add_argument("--export", default="", help="导出成 policy.json（给 Godot 用）")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--team", type=int, default=0, help="0..3，决定出生 slot（默认同号）")
+    ap.add_argument("--spawn", type=int, default=None, help="手改出生 slot（默认=team）")
+    ap.add_argument("--size", type=int, default=None, help="迷宫边长（默认场地默认值）")
+    ap.add_argument("--opponent-scene", default="",
+                    help="把某队的真车放进对角 slot 当对手，如 res://teams/alpha/tank.tscn")
     args = ap.parse_args()
 
     try:
@@ -46,7 +51,9 @@ def main():
         print("Sb3GodotEnv 不可用（gymnasium 没装好）")
         return 2
 
-    env = Sb3GodotEnv(port=args.port, repeat=args.repeat, seed=args.seed)
+    env = Sb3GodotEnv(port=args.port, repeat=args.repeat, seed=args.seed,
+                      team=args.team, spawn=args.spawn, size=args.size,
+                      opponent_scene=args.opponent_scene)
     model = PPO("MlpPolicy", env, n_steps=2048, batch_size=256, gamma=0.99,
                 gae_lambda=0.95, learning_rate=3e-4, ent_coef=0.01,
                 policy_kwargs={"net_arch": [64, 64]}, verbose=1, seed=args.seed)

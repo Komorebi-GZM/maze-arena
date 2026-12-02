@@ -209,6 +209,21 @@ python3 examples/rl/train_ppo.py --steps 200000 --out teams/alpha/ppo.zip \
         --export teams/alpha/policy.json
 ```
 
+### 出生位与对手（v0.2.4）
+
+```bash
+# 与比赛同一出生点（一车/队时 team i 站 slot i），不要再用 team*3 的旧约定
+python3 examples/rl/train_ppo.py --team=2 --steps 200000 \
+        --out teams/charlie/ppo.zip --export teams/charlie/policy.json
+
+# 带对手：把一支真车（它自己的 AI）放到对角 slot
+python3 examples/rl/train_ppo.py --team=2 --opponent-scene=res://teams/alpha/tank.tscn \
+        --steps 300000 --out teams/charlie/ppo.zip --export teams/charlie/policy.json
+```
+
+桥启动后会打印 `RL_BRIDGE_OPPONENT ... ok=true`；每次 `reset` 打印 `RL_BRIDGE_OPPONENT_RESET`。
+`--size=25` 可把训练图设成官方边长（默认取场地默认值）。
+
 协议（每行一个 JSON，`tools/rl_bridge.gd`）：
 
 | 方向 | 报文 |

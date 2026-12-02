@@ -31,7 +31,8 @@ class GodotTankEnv:
     """一条到 Godot 桥的连接 = 一台学习用坦克。"""
 
     def __init__(self, port=11008, repeat=4, seed=0, team=0, godot=None,
-                 auto_launch=True, host="127.0.0.1", quiet=True, extra_args=None):
+                 auto_launch=True, host="127.0.0.1", quiet=True, extra_args=None,
+                 spawn=None, opponent_scene=None, size=None):
         self.port = int(port)
         self.host = host
         self.action_size = 4
@@ -45,6 +46,13 @@ class GodotTankEnv:
                     "res://tools/rl_bridge.tscn", "--",
                     f"--port={self.port}", f"--repeat={repeat}",
                     f"--seed={seed}", f"--team={team}"]
+            # 出生位默认 = team（与比赛同一 slot）；显式 spawn 才覆盖
+            if spawn is not None:
+                args.append(f"--spawn={int(spawn)}")
+            if size is not None:
+                args.append(f"--size={int(size)}")
+            if opponent_scene:
+                args.append(f"--opponent_scene={opponent_scene}")
             args.extend(extra_args or [])
             out = subprocess.DEVNULL if quiet else None
             self._proc = subprocess.Popen(args, stdout=out, stderr=out)
@@ -170,9 +178,12 @@ try:                                    # 只有装了 gymnasium 才会注册
 
         metadata = {"render_modes": []}
 
-        def __init__(self, port=11008, repeat=4, seed=0):
+        def __init__(self, port=11008, repeat=4, seed=0, team=0, spawn=None,
+                     size=None, opponent_scene=None):
             super().__init__()
-            self._env = GodotTankEnv(port=port, repeat=repeat, seed=seed)
+            self._env = GodotTankEnv(port=port, repeat=repeat, seed=seed, team=team,
+                                     spawn=spawn, size=size,
+                                     opponent_scene=opponent_scene)
             obs, _ = self._env.reset(seed=0)
             self.action_space = spaces.Box(-1.0, 1.0, (4,), dtype="float32")
             self.observation_space = spaces.Box(-3.0, 3.0, (len(obs),), dtype="float32")
