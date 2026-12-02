@@ -14,7 +14,7 @@ const DEBUG := false
 const DIRS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
 
 var _policy := MLPPolicy.new()
-var policy_weight := 0.0
+var policy_weight := 0.35
 var _stuck := 0
 var _recover := 0
 var _recover_dir := 1.0

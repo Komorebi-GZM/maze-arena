@@ -1,0 +1,2025 @@
+{
+  "config": "teams/delta/match.json",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "rounds": [
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        1
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 1,
+      "seed_requested": 1,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        2
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 2,
+      "seed_requested": 2,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        3
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 3,
+      "seed_requested": 3,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        4
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 4,
+      "seed_requested": 4,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 11,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        5
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 5,
+      "seed_requested": 5,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 69.8,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 1,
+        "deployed": 3,
+        "hits": 17,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        6
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 9.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": 0
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 6,
+      "seed_requested": 6,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 101.1,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 9.0,
+          "kills": 1,
+          "name": "delta",
+          "round_wins": 1,
+          "score": 9.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 0,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 0
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        7
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 7,
+      "seed_requested": 7,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        8
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 8,
+      "seed_requested": 8,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        9
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 9,
+      "seed_requested": 9,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        10
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 10,
+      "seed_requested": 10,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 1,
+        "deployed": 4,
+        "hits": 17,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 1,
+        "violations": 0
+      },
+      "maps": [
+        11
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 9.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": 0
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 11,
+      "seed_requested": 11,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 102.9,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 9.0,
+          "kills": 1,
+          "name": "delta",
+          "round_wins": 1,
+          "score": 9.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 1,
+        "deployed": 4,
+        "hits": 17,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 1,
+        "violations": 0
+      },
+      "maps": [
+        12
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 6.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": 0
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 12,
+      "seed_requested": 12,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 105.9,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 6.0,
+          "kills": 1,
+          "name": "delta",
+          "round_wins": 1,
+          "score": 6.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        13
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 13,
+      "seed_requested": 13,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 1,
+        "deployed": 4,
+        "hits": 16,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 1,
+        "violations": 0
+      },
+      "maps": [
+        14
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 6.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": 0
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 14,
+      "seed_requested": 14,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 101.4,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 6.0,
+          "kills": 1,
+          "name": "delta",
+          "round_wins": 1,
+          "score": 6.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        15
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 15,
+      "seed_requested": 15,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 6,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        16
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 16,
+      "seed_requested": 16,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 36.6,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        17
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 17,
+      "seed_requested": 17,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 6,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        18
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 18,
+      "seed_requested": 18,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 1,
+        "deployed": 4,
+        "hits": 23,
+        "hold_breaks": 0,
+        "objective_changes": 0,
+        "rejected": 0,
+        "respawns": 1,
+        "violations": 0
+      },
+      "maps": [
+        19
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 6.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": 0
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 19,
+      "seed_requested": 19,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 145.7,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 6.0,
+          "kills": 1,
+          "name": "delta",
+          "round_wins": 1,
+          "score": 6.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {},
+      "units_per_team": 1,
+      "winner_team": 0
+    },
+    {
+      "duration_sec": 60.0,
+      "elapsed_sec": 60.02,
+      "events": {
+        "bounties": 0,
+        "deaths": 0,
+        "deployed": 4,
+        "hits": 0,
+        "hold_breaks": 0,
+        "objective_changes": 3,
+        "rejected": 0,
+        "respawns": 0,
+        "violations": 0
+      },
+      "maps": [
+        20
+      ],
+      "ranking": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rounds": [
+        {
+          "index": 0,
+          "score": {
+            "0": 0.0,
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0
+          },
+          "sec": 60.02,
+          "winner_team": -1
+        }
+      ],
+      "rounds_configured": 1,
+      "schema": 1,
+      "seed": 20,
+      "seed_requested": 20,
+      "teams": [
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 0,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 1,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Bravo",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 2,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Charlie",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        },
+        {
+          "bounty_points": 0.0,
+          "damage": 0.0,
+          "deployed": 1,
+          "index": 3,
+          "kill_points": 0.0,
+          "kills": 0,
+          "name": "Delta",
+          "round_wins": 0,
+          "score": 0.0,
+          "survivors": 1
+        }
+      ],
+      "tiebreak": {
+        "reason": "draw",
+        "sec": 30.02,
+        "units": 1,
+        "used": true,
+        "winner_team": -1
+      },
+      "units_per_team": 1,
+      "winner_team": -1
+    }
+  ],
+  "summary": [
+    {
+      "team": "delta",
+      "index": 0,
+      "wins": 7,
+      "win_rate": 0.35,
+      "kills": 5,
+      "damage": 663.4,
+      "survivors_avg": 1.0
+    },
+    {
+      "team": "Bravo",
+      "index": 1,
+      "wins": 0,
+      "win_rate": 0.0,
+      "kills": 0,
+      "damage": 0.0,
+      "survivors_avg": 1.0
+    },
+    {
+      "team": "Charlie",
+      "index": 2,
+      "wins": 0,
+      "win_rate": 0.0,
+      "kills": 0,
+      "damage": 0.0,
+      "survivors_avg": 1.0
+    },
+    {
+      "team": "Delta",
+      "index": 3,
+      "wins": 0,
+      "win_rate": 0.0,
+      "kills": 0,
+      "damage": 0.0,
+      "survivors_avg": 0.95
+    }
+  ],
+  "wall_sec": 129.8,
+  "team": "delta"
+}
