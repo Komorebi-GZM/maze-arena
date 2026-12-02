@@ -8,3 +8,5 @@ __pycache__/
 results/
 .venv-train/
 archive/submissions/*/*.uid
+participant/
+dist/
