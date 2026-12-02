@@ -10,6 +10,7 @@
 | ALPHA | 否 | `placeholder` | 33 | 4 | 占位权重 + 规则后备 |
 | BRAVO | 否 | `source == "placeholder"` | 33 | 4 | 占位权重 + 战术接管 |
 | CHARLIE | 否（`untrained_placeholder: true`） | `untrained_placeholder` | 41（兼容 33） | 4 | 占位权重 + 战术接管 |
+| DELTA | **是**（PPO 20 万步，ep_rew_mean≈-0.6） | 无（`policy_weight=0`，权重未参与决策） | 33 | 4 | 真权重但未接管，仍走战术 |
 
 三队都声明：训练由组织方在 4060 上做，训练完删掉各自的门控字段即切换为网络策略。
 
@@ -79,6 +80,30 @@ bash tools/launch.sh policy --policy=teams/bravo/policy.json
 
 切换逻辑（`tank.gd` 原文）：`policy.json` 含 `"untrained_placeholder": true` 时走战术，
 训练导出后去掉该键即 `_use_trained_policy = true`。
+
+## DELTA
+
+唯一**真的训练过**的一队（其余三队都是占位）。其 `REPORT.md` 与回执原文：
+
+> **参数**：机动拉满(≈50)、火力/防护压低（裁判只认武器表，spec 的 damage/装甲未接线）。
+> speed 11.5（14.0 会因 y=-0.5 分量被判超速违规）、accel 8、turn 120、turret 60、感知 80 m。
+>
+> **战术**：mg（武器表 DPS 最高）+ 炮塔独立锁敌；导航用 5 m 网格 LRTA* 探索（自身里程+射线，不读图），
+> 斜射线预判侧墙；圈内站定守点。
+
+训练相关回执原文：
+
+> 共用的 `train_ppo.py` 会崩：环境返回的 `info["episode"]` 是整数，被 SB3 当成回合统计。
+> 所以我在 `teams/delta/train.py` 里改名绕过，奖励函数和超参没动。
+> 20 万步跑完，`ep_rew_mean` 仍约 -0.6，策略基本没学会。
+> `tank.gd` 里 `policy_weight` 为 0，策略不参与决策。
+
+它的自检（回执）：`check` 4/4、`policy` obs 33 通过、
+`match(seed=12, 3 回合, 对木头车)`：胜 3 / 18.0 分 / 3 击杀 / 302.1 伤害 / 命中 48 / 违规 0；
+另两个种子（11、13）三回合 0 分。它自己写明：**未测对手会还手、未做加时专项**。
+
+组织方已修共用环境：`examples/rl/godot_env.py` 现在把 `info["episode"]` 改名成
+`info["episode_index"]`（SB3 Monitor 不再误判），因此后来者不必再写 `train.py` 这类绕行脚本。
 
 ## 三队要求的差异（事实清单）
 
