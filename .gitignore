@@ -10,3 +10,6 @@ results/
 archive/submissions/*/*.uid
 participant/
 dist/
+
+# 别的 agent 会话在这个仓库里留下的工作区（不属于仓库内容）
+.claude/

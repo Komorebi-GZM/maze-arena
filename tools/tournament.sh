@@ -168,11 +168,10 @@ BAD=0
 if [ "$SOURCE" = "branch" ]; then
 	for id in $TEAM_IDS; do
 		REF="origin/${BRANCH_PREFIX}${id}"
-		# 先看分支是否真的从基准拖出来的：不是的话三点 diff 会把基准的全部改动记到队伍头上
+		# 分支不是从基准拉出来的（例如从上一版下发点分支，只差文档/工具提交）：
+		# 三点 diff 用的是共同祖先，归因仍然正确，所以这里只警告不判负。
 		if ! git merge-base --is-ancestor "$BASE_COMMIT" "$REF" 2>/dev/null; then
-			echo "  FAIL teams/${id}: 分支不是从 ${BASE} 拉出来的（git rebase ${BASE} 或重开 team/${id}）"
-			BAD=1
-			continue
+			echo "  WARN teams/${id}: 分支不是从 ${BASE} 拉出来的（共同祖先 $(git merge-base "$BASE_COMMIT" "$REF" | cut -c1-7)），按共同祖先做三点 diff"
 		fi
 		# 三点 diff：从共同祖先到分支末端，只看该队分支引入了什么
 		TOUCHED="$(git diff --name-only "${BASE_COMMIT}...${REF}" -- . ":(exclude)teams/${id}" 2>/dev/null)"
