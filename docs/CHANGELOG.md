@@ -1,5 +1,14 @@
 # 变更与存档
 
+## v0.2.3 — 2026-12-02（训练环境修复）
+
+规则数值与 v0.2.1/v0.2.2 完全一致，只修共用训练环境的 bug。
+
+- **修**：`examples/rl/godot_env.py` 把 Godot 侧 `info["episode"]`（int）改名为
+  `info["episode_index"]`。此前 SB3 的 `Monitor` 会把它当成回合统计（需要 dict）而崩溃；
+  DELTA 队因此自建 `teams/delta/train.py` 绕行。
+- 顺带记录：四面镜像/多队训练不受影响；`tank/rl/tank_env.gd` 未改（仍是 `episode`，只在 Python 侧改名）。
+
 ## v0.2.2 — 2026-12-01（三阶段工作流）
 
 把「写码 / 训练 / 测评」按**机器**切开，并给每个阶段一个可执行的出口检查。

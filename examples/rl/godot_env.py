@@ -79,8 +79,17 @@ class GodotTankEnv:
 
     # ---------- gym 语义 ----------
 
+    @staticmethod
+    def _sanitize(reply):
+        """Godot 侧 info 里有 int 型 "episode"，SB3 的 Monitor 会把它当回合统计而崩。
+        这里改名成 "episode_index"：数值不丢，SB3 也不会误判。"""
+        info = reply.get("info")
+        if isinstance(info, dict) and "episode" in info:
+            info["episode_index"] = info.pop("episode")
+        return reply
+
     def reset(self, seed=None):
-        reply = self._call({"cmd": "reset", "seed": -1 if seed is None else int(seed)})
+        reply = self._sanitize(self._call({"cmd": "reset", "seed": -1 if seed is None else int(seed)}))
         obs = reply["obs"]
         self.observation_size = len(obs)
         return obs, reply.get("info", {})
@@ -88,7 +97,7 @@ class GodotTankEnv:
     def step(self, action):
         if hasattr(action, "tolist"):
             action = action.tolist()
-        reply = self._call({"cmd": "step", "action": [float(x) for x in list(action)[:4]]})
+        reply = self._sanitize(self._call({"cmd": "step", "action": [float(x) for x in list(action)[:4]]}))
         return (reply["obs"], float(reply["reward"]),
                 bool(reply["terminated"]), bool(reply["truncated"]), reply.get("info", {}))
 
