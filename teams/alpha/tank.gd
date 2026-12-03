@@ -7,7 +7,7 @@ const FAN := deg_to_rad(55.0)
 const WEAPON := "mg"
 
 # 由官方评测决定是否启用混入。默认逐帧保持原启发式。
-var policy_weight := 0.0
+var policy_weight := 0
 
 var _policy := MLPPolicy.new()
 var _has_policy := false
