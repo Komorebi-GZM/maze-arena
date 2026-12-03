@@ -17,6 +17,8 @@
 所以这次交接的目标很明确：把 40 万步训出来，打开小比例混入，用官方口径证明 ≥ 自己的基准。
 
 四队同场（全部 R2/R3，seeds 1-5）：ALPHA 93.7 均分（4/5 胜）> CHARLIE 48.6（1 胜）> DELTA 52.3 > BRAVO 10.3。
+
+每队的 R4 目标、验收口径、规则层面的待决项都挂在 `docs/decisions/open-questions.md`。
 排名口径是"先胜场后均分"，所以 CHARLIE 均分低于 DELTA 但排在前面（它赢过一场）。
 
 ---
@@ -42,7 +44,7 @@ cd maze-arena
 git checkout <交接哈希>
 ```
 
-确认版本：`git describe --tags --abbrev=0` 应为 `v0.2.8`；`git log --oneline -1` 是 `docs(handoff): R2 全场判定 …`。
+确认版本：`git describe --tags --abbrev=0` 应为 `v0.2.9`（四队也有各自的分支头，见下）。
 
 ## 1. 一次性的环境准备（只做一次）
 
