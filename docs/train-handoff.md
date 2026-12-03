@@ -41,7 +41,7 @@ cd maze-arena
 git checkout <交接哈希>
 ```
 
-确认版本：`git describe --tags --abbrev=0` 应为 `v0.2.6`；`git log --oneline -1` 是 `docs(handoff): R2 全场判定 …`。
+确认版本：`git describe --tags --abbrev=0` 应为 `v0.2.7`；`git log --oneline -1` 是 `docs(handoff): R2 全场判定 …`。
 
 ## 1. 一次性的环境准备（只做一次）
 

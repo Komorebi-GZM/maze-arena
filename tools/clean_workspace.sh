@@ -87,6 +87,8 @@ if [ "$APPLY" = "1" ]; then
 	for pair in ALPHA:alpha BRAVO:bravo; do
 		TAG="${pair%%:*}"; SRC="participant/$TAG"; ARC="archive/submissions/$TAG"
 		[ -d "$ARC" ] || continue
+		# participant/ 已删除时别再拿它去 shasum，否则 --apply 会刷一屏 "No such file"
+		[ -d "$SRC" ] || continue
 		OK=1
 		for f in spec.tres tank.gd policy.json REPORT.md match.json; do
 			REF="$(ls "$ARC/fixes/"*"-${f}" 2>/dev/null | tail -1)"
