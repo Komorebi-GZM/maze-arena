@@ -7,7 +7,7 @@ const TANK_HALF_CLEAR := 1.04
 const CELL_M := 5.0
 const MAX_POLICY_WEIGHT := 0.35
 
-@export_range(0.0, 0.35, 0.01) var policy_weight := 0.20
+@export_range(0.0, 0.35, 0.01) var policy_weight := 0.0
 
 var _policy := MLPPolicy.new()
 var _use_trained_policy := false
