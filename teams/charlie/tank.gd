@@ -5,7 +5,7 @@ const FAN_HALF_RAD := deg_to_rad(55.0)
 const DT := 1.0 / 60.0
 const TANK_HALF_CLEAR := 1.04
 const CELL_M := 5.0
-const MAX_POLICY_WEIGHT := 0.1
+const MAX_POLICY_WEIGHT := 0.35
 
 @export_range(0.0, 0.35, 0.01) var policy_weight := 0.1
 
@@ -346,3 +346,4 @@ func _tactical_decide(obs: Dictionary) -> Dictionary:
 			turret_cmd = clampf(-(pre_err - d_hull) / max_t, -1.0, 1.0)
 
 	return TankControl.action(throttle, steer, turret_cmd, fire, weapon)
+
