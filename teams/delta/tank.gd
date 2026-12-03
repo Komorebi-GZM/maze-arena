@@ -1,37 +1,48 @@
 extends TankAgent
 
 ## delta：高机动 + mg 速射。
-## 导航：只用自身里程（obs.origin）+ 射线 + 夺点方位，按 5 m 网格做"最少访问"探索（LRTA*），
-##       墙是否存在靠"对正后看前向射线"现场探测——不读场景树、不读 arena.grid。
-## 战斗：炮塔与车体解耦，见敌即锁即射 mg（武器表里 DPS 最高）。
-## 学习策略（policy.json）：无敌情且处于直道时按 policy_weight 混入转向（默认 0，见 REPORT）。
+## 导航：只用自身里程（obs.origin）+ 射线 + 夺点方位——把每条射线"穿过的格子"记成通行、
+##       "命中的格子"记成墙（5 m 网格，与图对齐），在已知/未知混合的网格上 A* 到夺点；
+##       不读场景树、不读 arena.grid。复活=新实例，所以记忆放静态变量，用出生点射线签名判断是否同一张图。
+## 注意：文档把 bearing_sin>0 说成"右"，实测目标朝向 = heading + atan2(sin,cos)（与 steer>0 反号）。
+## 战斗：炮塔与车体解耦。命中由裁判判定，空射无代价，所以一直按住 mg（武器表里 DPS 最高）；
+##       看不见敌人但点不是我的时，炮塔盲指圈心扫射；圈内点未归我时车体慢转扫描。
+## 学习策略（policy.json，PPO）：policy_weight 把策略的 转向/油门 混进规则输出（也可混炮塔与开火），
+##       policy_weight=0 时与纯规则版完全一致。
 
 const WEAPON := "mg"
-const AIM_TOL := 0.07
 const MEMORY_TICKS := 50
 const CELL := 5.0
+const FAN := deg_to_rad(55.0)
+const REGION := 15           # A* 区域 ±15 格（覆盖 31×31 以内的图）
 const DEBUG := false
-const DIRS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
 
+## ≥ 0：混入强度。0 = 纯规则。
+const POLICY_WEIGHT := 0.0
+## 有敌人时是否也混入（False：只在无敌情时混）
+const POLICY_IN_COMBAT := true
+
+static var S_SEEN := {}      # Vector2i -> 1 通行 / -1 墙
+static var S_PEN := {}       # Vector2i -> 额外代价（卡住过的格子）
+static var S_SIG := ""
+
+var _seen := S_SEEN
+var _pen := S_PEN
 var _policy := MLPPolicy.new()
-var policy_weight := 0.35
+var _sig_done := false
+var _path: Array[Vector2i] = []
+var _cursor := 0
+var _plan_tick := -999
 var _stuck := 0
-var _recover := 0
-var _recover_dir := 1.0
+var _reverse := 0
+var _scan_side := 1.0
+var _last_err := 0.0
+var _turn_stall := 0
 var _last_rel := 0.0
 var _last_dist := 0.0
 var _mem := 0
-var _min_od := 999.0
-
-# 探索记忆
-var _visits := {}            # Vector2i -> float
-var _blocked := {}           # "x,z,d" -> true
-var _cell := Vector2i(99999, 99999)
-var _tgt_dir := -1
-var _checked := false
-var _decided := false
-var _prev_off := 99.0
 var _last_org := Vector3.ZERO
+var _min_od := 999.0
 
 func _after_build() -> void:
 	_policy.load_json("res://teams/delta/policy.json")
@@ -39,16 +50,29 @@ func _after_build() -> void:
 func _wrap(a: float) -> float:
 	return wrapf(a, -PI, PI)
 
-func _cell_of(p: Vector3) -> Vector2i:
-	return Vector2i(int(round(p.x / CELL)), int(round(p.z / CELL)))
-
-func _bk(c: Vector2i, d: int) -> String:
-	return "%d,%d,%d" % [c.x, c.y, d]
-
-func _dir_angle(d: int) -> float:
-	return atan2(float(DIRS[d].x), float(DIRS[d].y))
+func _gcell(p: Vector2) -> Vector2i:
+	return Vector2i((p / CELL).round())
 
 func _decide(obs: Dictionary) -> Dictionary:
+	var h := _heuristic(obs)
+	if POLICY_WEIGHT <= 0.0 or not _policy.ready:
+		return h
+	if not POLICY_IN_COMBAT and not (obs.get("contact", {}) as Dictionary).is_empty():
+		return h
+	var out := _policy.forward(observation_vector())
+	if out.size() < 4:
+		return h
+	var w := POLICY_WEIGHT
+	var has_contact := not (obs.get("contact", {}) as Dictionary).is_empty()
+	var steer := float(h["steer"]) * (1.0 - w) + out[1] * w
+	var throttle := float(h["throttle"]) * (1.0 - w) + out[0] * w
+	var turret := float(h["turret"])
+	if not has_contact:
+		turret = turret * (1.0 - w) + out[2] * w
+	var fire := bool(h["fire"]) or (out[3] > 0.0)
+	return TankControl.action(throttle, steer, turret, fire, WEAPON)
+
+func _heuristic(obs: Dictionary) -> Dictionary:
 	var rays: Array = obs.get("rays", [])
 	var n := rays.size()
 	if n < 3:
@@ -62,16 +86,22 @@ func _decide(obs: Dictionary) -> Dictionary:
 	var heading := float(obs.get("heading_rad", 0.0))
 	var t_head := float(motion.get("turret_heading_rad", heading))
 	var org: Vector3 = obs["origin"]
-	var fwd: Vector3 = obs["forward"]
+	var pos := Vector2(org.x, org.z)
 
-	# 换图/复活瞬移：清空探索记忆
-	if org.distance_to(_last_org) > 6.0 and tick > 1:
-		_visits.clear()
-		_blocked.clear()
-		_cell = Vector2i(99999, 99999)
-		_tgt_dir = -1
-		_stuck = 0
-		_recover = 0
+	# 新实例第一帧：出生点射线读数当"地图签名"，相同图/出生点才沿用记忆
+	if not _sig_done:
+		_sig_done = true
+		var sig := str(rays) + str(snappedf(org.x, 0.5)) + str(snappedf(org.z, 0.5))
+		if sig != S_SIG:
+			S_SEEN.clear()
+			S_PEN.clear()
+			S_SIG = sig
+		_seen = S_SEEN
+		_pen = S_PEN
+	if org.distance_to(_last_org) > 6.0 and tick > 1:       # 瞬移（换图）
+		_seen.clear()
+		_pen.clear()
+		_path.clear()
 	_last_org = org
 
 	# ---------- 炮塔 / 开火 ----------
@@ -82,186 +112,210 @@ func _decide(obs: Dictionary) -> Dictionary:
 		_mem = MEMORY_TICKS
 	elif _mem > 0:
 		_mem -= 1
+	var fire := bool(combat.get("can_fire", true))         # 空射无代价：一直按住
+	var have_obj := not zone.is_empty()
+	var obj_not_mine := have_obj and int(zone.get("owner_team", -1)) != int(zone.get("my_team", -2))
 	var turret_cmd := 0.0
-	var fire := false
 	if has_enemy or _mem > 0:
-		var err := _wrap(t_head - (heading - _last_rel))      # >0：炮塔需右转
-		turret_cmd = clampf(err * 6.0, -1.0, 1.0)
-		fire = has_enemy and absf(err) < AIM_TOL + 0.6 / maxf(_last_dist, 6.0) \
-			and bool(combat.get("can_fire", true))
+		turret_cmd = clampf(_wrap(t_head - (heading + _last_rel)) * 6.0, -1.0, 1.0)
+	elif obj_not_mine and float(zone.get("distance", 99.0)) < 70.0:
+		var gr := atan2(float(zone.get("bearing_sin", 0.0)), float(zone.get("bearing_cos", 1.0)))
+		var sweep := sin(float(tick) * 0.09) * 0.22
+		turret_cmd = clampf(_wrap(t_head - (heading + gr + sweep)) * 6.0, -1.0, 1.0)
 	else:
 		turret_cmd = clampf(_wrap(t_head - heading) * 3.0, -1.0, 1.0)
 
-	# ---------- 夺点信息 ----------
 	var inside := bool(zone.get("inside", false))
 	var dist_obj := float(zone.get("distance", 0.0))
 	var radius := float(zone.get("radius", 8.0))
-	var have_goal := not zone.is_empty()
-	var goal_cell := Vector2i.ZERO
 	var goal_rel := 0.0
-	if have_goal:
+	var goal_cell := Vector2i.ZERO
+	var goal_pos := Vector2.ZERO
+	if have_obj:
 		goal_rel = atan2(float(zone.get("bearing_sin", 0.0)), float(zone.get("bearing_cos", 1.0)))
-		var gdir := fwd.rotated(Vector3.UP, -goal_rel)
-		goal_cell = _cell_of(org + gdir * dist_obj)
+		var ga := heading + goal_rel
+		goal_pos = pos + Vector2(sin(ga), cos(ga)) * dist_obj
+		goal_cell = _gcell(goal_pos)
+		if DEBUG and tick % 200 == 0 and tick <= 1000:
+			var pm := pos + Vector2(sin(heading - goal_rel), cos(heading - goal_rel)) * dist_obj
+			var pp := pos + Vector2(sin(heading + goal_rel), cos(heading + goal_rel)) * dist_obj
+			print("GOALSIGN t=%d minus=(%.1f,%.1f) plus=(%.1f,%.1f)" % [tick, pm.x, pm.y, pp.x, pp.y])
+	var front_m := float(rays[n / 2]) * rng
 
 	var throttle := 0.0
 	var steer := 0.0
-	var front_m := float(rays[n / 2]) * rng
-
 	if inside and dist_obj < radius * 0.45 and not has_enemy:
-		throttle = 0.0            # 圈心附近：站定守点
+		throttle = 0.0                                       # 圈心：站定
+		if obj_not_mine:
+			steer = 0.45                                     # 点未归我：慢转扫描
 	elif inside and has_enemy:
-		throttle = 0.3 if front_m > 5.0 else -0.4        # 圈内交火：小幅横移
-		steer = clampf(_last_rel * 1.5, -1.0, 1.0) * 0.3
-	elif inside and dist_obj >= radius * 0.45:
-		steer = clampf(goal_rel * 2.0, -1.0, 1.0)         # 圈内向圈心靠拢
+		throttle = 0.3 if front_m > 5.0 else -0.4            # 圈内交火：小幅横移
+		steer = clampf(-_last_rel * 1.5, -1.0, 1.0) * 0.3
+	elif inside:
+		steer = clampf(-goal_rel * 2.0, -1.0, 1.0)           # 向圈心靠拢
 		throttle = 0.5 if front_m > 4.0 else 0.0
+	elif not have_obj:
+		throttle = 0.4 if front_m > 6.0 else 0.0
+		steer = 0.5
 	else:
-		var res := _navigate(org, heading, rays, front_m, float(obs.get("back_ray", 1.0)) * rng, have_goal, goal_cell, goal_rel, dist_obj)
+		var res := _drive_path(obs, rays, pos, heading, front_m, goal_pos, goal_cell, speed)
 		throttle = res[0]
 		steer = res[1]
-		if policy_weight > 0.0 and _policy.ready and not has_enemy and absf(steer) < 0.2 and throttle > 0.5:
-			var out := _policy.forward(observation_vector())
-			if out.size() >= 2:
-				steer = clampf(steer * (1.0 - policy_weight) + out[1] * policy_weight, -1.0, 1.0)
-
-	# ---------- 卡死恢复：先直倒，再反向前压 ----------
-	if _recover > 0:
-		_recover -= 1
-		if _recover > 18:
-			throttle = -1.0
-			steer = 0.0
-		else:
-			throttle = 0.8
-			steer = _recover_dir
-	else:
-		if absf(throttle) > 0.15 and absf(speed) < 0.8:
-			_stuck += 1
-		else:
-			_stuck = maxi(_stuck - 1, 0)
-		if _stuck > 25:
-			_stuck = 0
-			_recover = 40
-			_recover_dir = 1.0 if float(rays[0]) > float(rays[n - 1]) else -1.0
-			if absf(float(rays[0]) - float(rays[n - 1])) < 0.02:
-				_recover_dir = 1.0 if randf() < 0.5 else -1.0
-			if _tgt_dir >= 0:
-				var tc := _cell + DIRS[_tgt_dir]
-				_visits[tc] = float(_visits.get(tc, 0.0)) + 2.0
-			_tgt_dir = -1
 
 	_min_od = minf(_min_od, dist_obj)
-	if DEBUG and tick % 120 == 0 and tick < 3500 and spec.id == "delta_a":
-		print("DBG t=%d p=(%.1f,%.1f) cell=%s dir=%d chk=%s sp=%.1f thr=%.2f st=%.2f fr=%.1f od=%.0f rec=%d vis=%d blk=%d" % [tick, org.x, org.z, str(_cell), _tgt_dir, str(_checked), speed, throttle, steer, front_m, dist_obj, _recover, _visits.size(), _blocked.size()])
-	if DEBUG and tick == 3500 and spec.id == "delta_a":
-		print("MINOD %.0f" % _min_od)
+	if DEBUG and tick % 300 == 0 and tick <= 5400 and spec.id == "delta_a":
+		var mn := Vector2i(9999, 9999)
+		var mx := Vector2i(-9999, -9999)
+		for c in _seen:
+			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.y))
+			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
+		print("BBOX %s %s" % [str(mn), str(mx)])
+		print("DBG t=%d alive=%s hull=%.0f inside=%s en=%s p=(%.1f,%.1f) od=%.0f path=%d cur=%d seen=%d" % [tick, str(combat.get("alive")), float(combat.get("hull", 0.0)), str(inside), str(has_enemy), pos.x, pos.y, dist_obj, _path.size(), _cursor, _seen.size()])
 	return TankControl.action(throttle, steer, turret_cmd, fire, WEAPON)
 
-## 返回 [throttle, steer]
-func _speed_cap(front_m: float) -> float:
-	# 刹得住：v_max = sqrt(2·a·(余量))，a≈8 m/s²，折成油门
-	return clampf(sqrt(maxf(front_m - 3.2, 0.0) * 16.0) / 13.5, 0.15, 0.9)
+## ---------- 建图 + A* + 路径跟随 ----------
 
-func _navigate(org: Vector3, heading: float, rays: Array, front_m: float, back_m: float,
-		have_goal: bool, goal_cell: Vector2i, goal_rel: float, dist_obj: float) -> Array:
-	var here := _cell_of(org)
-	var center := Vector3(here.x * CELL, org.y, here.y * CELL)
-	var off := Vector2(org.x - center.x, org.z - center.z).length()
-
-	if here != _cell:                       # 进入新格：先开到格心再决策
-		_cell = here
-		_visits[here] = float(_visits.get(here, 0.0)) + 1.0
-		_tgt_dir = -1
-		_checked = false
-		_decided = false
-		_prev_off = 99.0
-
-	if not _decided:
-		var closing := off < _prev_off
-		_prev_off = off
-		if off > 1.0 and (closing or off > 2.2):
-			var to_c := Vector2(center.x - org.x, center.z - org.z)
-			var rel_c := _wrap(heading - atan2(to_c.x, to_c.y))
-			return [_speed_cap(front_m), clampf(rel_c * 2.6, -1.0, 1.0)]
-		_decided = true
-		_infer_walls(here, heading, rays, front_m, back_m, off)
-		_tgt_dir = _pick_dir(here, heading, have_goal, goal_cell)
-		_checked = false
-		if _tgt_dir < 0:
-			return [0.0, 1.0]
-
-	if _tgt_dir < 0:
-		_tgt_dir = _pick_dir(here, heading, have_goal, goal_cell)
-		_checked = false
-		if _tgt_dir < 0:
-			return [0.0, 1.0]
-
-	var theta := _dir_angle(_tgt_dir)
-	var rel := _wrap(heading - theta)
-	var tgt_center := Vector3((here.x + DIRS[_tgt_dir].x) * CELL, org.y, (here.y + DIRS[_tgt_dir].y) * CELL)
-
-	if not _checked:
-		if absf(rel) > 0.2:
-			return [-0.15 if off > 1.6 else 0.0, clampf(rel * 3.0, -1.0, 1.0)]   # 原地对正
-		if front_m > 4.0:
-			_checked = true
-		else:
-			_blocked[_bk(here, _tgt_dir)] = true
-			_tgt_dir = -1
-			return [0.0, 0.0]
-
-	var to := Vector2(tgt_center.x - org.x, tgt_center.z - org.z)
-	var rel_aim := _wrap(heading - atan2(to.x, to.y))
-	var st := clampf(rel_aim * 2.6, -1.0, 1.0)
-	var th := _speed_cap(front_m)
-	if absf(rel_aim) > 0.5:
-		th = minf(th, 0.25)
-	elif absf(rel_aim) > 0.25:
-		th = minf(th, 0.5)
-	if front_m < 2.6 and absf(rel_aim) < 0.3:
-		_blocked[_bk(here, _tgt_dir)] = true
-		_tgt_dir = -1
-		return [-0.3, 0.0]
-	return [th, st]
-
-## 在格心、车头基本对齐网格轴时，用 ±55° 斜射线 + 背射线先排除明显堵死的方向，省掉原地试探。
-## 5 m 通道：墙在侧面时斜射线 ≈3.05 m，侧面开口时 ≥4.3 m。
-func _infer_walls(c: Vector2i, heading: float, rays: Array, front_m: float, back_m: float, off: float) -> void:
-	if off > 1.3:
-		return
-	var q := heading / (PI * 0.5)
-	if absf(q - roundf(q)) > 0.13:
-		return
-	var f := ((int(roundf(q)) % 4) + 4) % 4
+func _observe(pos: Vector2, heading: float, rays: Array, back: float) -> void:
+	_seen[_gcell(pos)] = 1
 	var n := rays.size()
-	var right_m := float(rays[0]) * float(spec.sensor_range)
-	var left_m := float(rays[n - 1]) * float(spec.sensor_range)
-	if front_m < 3.6:
-		_blocked[_bk(c, f)] = true
-	if right_m < 3.6:
-		_blocked[_bk(c, (f + 3) % 4)] = true
-	if left_m < 3.6:
-		_blocked[_bk(c, (f + 1) % 4)] = true
-	if back_m < 3.6:
-		_blocked[_bk(c, (f + 2) % 4)] = true
+	for i in n + 1:
+		var angle := heading + PI if i == n else heading + lerpf(-FAN, FAN, float(i) / float(n - 1))
+		var d := Vector2(sin(angle), cos(angle))
+		var frac := back if i == n else float(rays[i])
+		var length := frac * float(spec.sensor_range)
+		var dist := 1.5
+		while dist < length - 0.16:
+			_seen[_gcell(pos + d * dist)] = 1
+			dist += 1.5
+		if frac < 0.999:
+			var hit := _gcell(pos + d * (length + 0.15))
+			if int(_seen.get(hit, 0)) != 1:
+				_seen[hit] = -1
 
-func speed_small() -> bool:
-	return absf(velocity.length()) < 4.0
-
-## LRTA* 式：邻格访问次数 + 启发（到夺点的曼哈顿距离）+ 掉头惩罚
-func _pick_dir(c: Vector2i, heading: float, have_goal: bool, goal_cell: Vector2i) -> int:
-	var best := -1
-	var best_cost := 1e9
-	for d in 4:
-		if _blocked.has(_bk(c, d)):
+func _plan(pos: Vector2, goal_cell: Vector2i) -> void:
+	var start := _gcell(pos)
+	var g := AStarGrid2D.new()
+	g.region = Rect2i(-REGION, -REGION, REGION * 2 + 1, REGION * 2 + 1)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	g.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	g.update()
+	g.fill_weight_scale_region(g.region, 2.5)               # 未知格：可走但更贵
+	for c in _seen:
+		if not g.region.has_point(c):
 			continue
-		var nc := c + DIRS[d]
-		var cost := float(_visits.get(nc, 0.0)) * 1.0
-		if have_goal:
-			cost += 0.28 * float(absi(nc.x - goal_cell.x) + absi(nc.y - goal_cell.y))
-		var turn := absf(_wrap(heading - _dir_angle(d)))
-		cost += turn * 0.25
-		if cost < best_cost:
-			best_cost = cost
-			best = d
-	return best
+		if int(_seen[c]) == 1:
+			g.set_point_weight_scale(c, 1.0 + float(_pen.get(c, 0.0)))
+		else:
+			g.set_point_solid(c)
+	for c in _pen:
+		if g.region.has_point(c) and not _seen.has(c):
+			g.set_point_weight_scale(c, 2.5 + float(_pen[c]))
+	if not g.region.has_point(start) or not g.region.has_point(goal_cell):
+		_path.clear()
+		return
+	g.set_point_solid(start, false)
+	_path = g.get_id_path(start, goal_cell, true)
+	_cursor = 1 if _path.size() > 1 else 0               # 起点格心不当航点，直接朝下一格走
+
+func _dump(pos: Vector2, goal_cell: Vector2i) -> void:
+	var me := _gcell(pos)
+	var rows := PackedStringArray()
+	for z in range(14, -15, -1):
+		var line := ""
+		for x in range(-14, 15):
+			var c := Vector2i(x, z)
+			var ch := "?"
+			if _seen.has(c):
+				ch = "." if int(_seen[c]) == 1 else "#"
+			if _path.has(c):
+				ch = "*"
+			if c == goal_cell:
+				ch = "G"
+			if c == me:
+				ch = "T"
+			line += ch
+		rows.append(line)
+	print("MAP t=%d\n%s" % [tick, "\n".join(rows)])
+
+func _drive_path(obs: Dictionary, rays: Array, pos: Vector2, heading: float, front_m: float,
+		goal_pos: Vector2, goal_cell: Vector2i, speed: float) -> Array:
+	if DEBUG and tick == 900:
+		_dump(pos, goal_cell)
+	if tick % 4 == 1:
+		_observe(pos, heading, rays, float(obs.get("back_ray", 1.0)))
+	var advanced := false
+	while _reverse == 0 and _cursor < _path.size():
+		var wp := Vector2(_path[_cursor]) * CELL
+		var reach := 0.9
+		# 前方一段是直线时提前换点，少减速
+		if _cursor + 1 < _path.size() and _cursor > 0 \
+				and (_path[_cursor] - _path[_cursor - 1]) == (_path[_cursor + 1] - _path[_cursor]):
+			reach = 2.4
+		if pos.distance_to(wp) < reach:
+			_cursor += 1
+			advanced = true
+		else:
+			break
+	if _reverse == 0:
+		var need := _path.is_empty() or _cursor >= _path.size() or tick - _plan_tick > 60
+		if not need and tick - _plan_tick > 6:
+			if advanced:
+				need = true
+			else:
+				for k in range(_cursor, mini(_cursor + 6, _path.size())):      # 新发现的墙压在路上才重规划
+					if int(_seen.get(_path[k], 0)) == -1:
+						need = true
+						break
+		if need and (tick - _plan_tick > 6 or _path.is_empty()):
+			_plan(pos, goal_cell)
+			_plan_tick = tick
+	if _cursor >= _path.size():
+		return [0.0, _scan_side]                            # 没路：原地转着看
+	var wp2 := Vector2(_path[_cursor]) * CELL
+	var off := wp2 - pos
+	var err := _wrap(heading - atan2(off.x, off.y))
+	var steer := clampf(2.5 * err, -1.0, 1.0)
+	var accel := float(spec.accel)
+	var vmax := float(spec.max_speed)
+	var speed_goal := minf(vmax, sqrt(2.0 * accel * maxf(front_m - 1.6, 0.0)))
+	var aligned := clampf(1.0 - absf(err) / 0.85, 0.0, 1.0)
+	var throttle := speed_goal / vmax * aligned
+	# 拐角前按剩余距离刹车
+	if _cursor + 1 < _path.size():
+		var turning := (_path[_cursor] - (_path[_cursor - 1] if _cursor > 0 else _gcell(pos))) != (_path[_cursor + 1] - _path[_cursor])
+		if turning:
+			throttle = minf(throttle, sqrt(2.0 * accel * 0.9 * maxf(off.length() - 0.5, 0.0)) / vmax + 0.12)
+
+	# 卡死：①正对航点却不动 ②全舵转向却转不动（贴墙）
+	if absf(err) < 0.4 and absf(speed) < 0.5 and off.length() > 0.9:
+		_stuck += 1
+	else:
+		_stuck = maxi(_stuck - 1, 0)
+	if tick % 30 == 0:                                   # 每 0.5 s 看一次对正有没有进展
+		if absf(err) > 0.6 and absf(speed) < 0.9 and absf(err) > _last_err - 0.2:
+			_turn_stall += 1
+		else:
+			_turn_stall = 0
+		_last_err = absf(err)
+	if front_m > 2.8 and absf(err) > 0.4:
+		throttle = maxf(throttle, 0.15)                      # 边走边转，别原地死等
+	if _stuck > 26:
+		_stuck = 0
+		var bc := _path[_cursor]
+		_pen[bc] = float(_pen.get(bc, 0.0)) + 3.0
+		_reverse = 28
+		_scan_side = -_scan_side
+	elif _turn_stall >= 1:
+		_turn_stall = 0
+		_reverse = 30
+		_scan_side = signf(steer)                              # 倒车同时继续朝目标方向转，腾出转弯空间
+	if _reverse > 0:
+		_reverse -= 1
+		throttle = -0.5 if float(obs.get("back_ray", 0.0)) * float(spec.sensor_range) > 1.9 else 0.0
+		steer = _scan_side * 0.85
+		if _reverse == 0:
+			_plan_tick = -999
+	if DEBUG and tick % 25 == 0 and tick >= 600 and tick <= 1100:
+		print("WP t=%d pos=(%.1f,%.1f) wp=%s cur=%d err=%.2f front=%.1f thr=%.2f st=%.2f stuck=%d rev=%d spd=%.1f" % [tick, pos.x, pos.y, str(_path[_cursor]), _cursor, err, front_m, throttle, steer, _stuck, _reverse, speed])
+	return [clampf(throttle, -1.0, 1.0), steer]
