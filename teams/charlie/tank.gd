@@ -5,9 +5,9 @@ const FAN_HALF_RAD := deg_to_rad(55.0)
 const DT := 1.0 / 60.0
 const TANK_HALF_CLEAR := 1.04
 const CELL_M := 5.0
-const MAX_POLICY_WEIGHT := 0.35
+const MAX_POLICY_WEIGHT := 0.1
 
-@export_range(0.0, 0.35, 0.01) var policy_weight := 0.0
+@export_range(0.0, 0.35, 0.01) var policy_weight := 0.1
 
 var _policy := MLPPolicy.new()
 var _use_trained_policy := false
