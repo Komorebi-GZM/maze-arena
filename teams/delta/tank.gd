@@ -18,7 +18,7 @@ const REGION := 15           # A* 区域 ±15 格（覆盖 31×31 以内的图�
 const DEBUG := false
 
 ## ≥ 0：混入强度。0 = 纯规则。
-const POLICY_WEIGHT := 0.0
+const POLICY_WEIGHT := 0
 ## 有敌人时是否也混入（False：只在无敌情时混）
 const POLICY_IN_COMBAT := true
 
