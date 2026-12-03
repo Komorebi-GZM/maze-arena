@@ -11,7 +11,7 @@ extends TankAgent
 
 var _policy := MLPPolicy.new()
 ## 0 = 纯启发式。训完后最多开到 0.35，不能让网络独占。
-var policy_weight := 0.0
+var policy_weight := 0
 
 var _stall := 0.0
 var _last_dist := -1.0
