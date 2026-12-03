@@ -4,7 +4,23 @@
 
 ---
 
-## R1 判定（2026-12-02）：全部打回，先读这个再训练
+## R2 现状（2026-12-03）：三队可上场，一队待改，**权重都还没启用**
+
+| 队 | R2 分支头 | 官方均分（seeds 1-5） | 状态 | 下一步 |
+|---|---|---|---|---|
+| ALPHA | `12ffc3b` | 91.6（与基准逐字段一致） | 解禁 | 训 40 万步 → `policy_weight` 试 0.1–0.2 |
+| BRAVO | `2b03473` | 3.7（与基准逐字段一致） | 解禁 | 训 40 万步 → 试 0.2 |
+| CHARLIE | `e6b6d6f` | **48.6（基准 65.3，退 16.7）** | **打回** | 先把 `policy_weight` 置 0，再训 41 维 |
+| DELTA | `aab491d` | **52.3（基准 0.0）** | 解禁 | 唯一真实提升；权重仍未启用 |
+
+四队 `policy_weight` 目前都是 0 或近似 0 —— **没有一支真正在用训练出来的网络**。
+所以这次交接的目标很明确：把 40 万步训出来，打开小比例混入，用官方口径证明 ≥ 自己的基准。
+
+四队同场（全部 R2，seeds 1-5）：ALPHA 109.4（5/5 胜）> CHARLIE 45.2 > DELTA 19.2 > BRAVO 5.6。
+
+---
+
+## R1 判定（2026-12-02）：全部打回（历史，仍值得读）
 
 第一轮"20 万步 + 删门控键"让 ALPHA/CHARLIE 从 91.6/65.3 掉到 **0**，BRAVO 3.7→0，DELTA 仍是 0。
 原因两条：① 删键后 policy 独占 `_decide()`，网络输出近似常量，车不动；② 训练桥出生位用 `team*3`
@@ -25,7 +41,7 @@ cd maze-arena
 git checkout <交接哈希>
 ```
 
-确认版本：`git log --oneline -1`，应为 `docs(handoff): R1 判定 + 训练桥接线修复` 那条（v0.2.4）。
+确认版本：`git describe --tags --abbrev=0` 应为 `v0.2.6`；`git log --oneline -1` 是 `docs(handoff): R2 全场判定 …`。
 
 ## 1. 一次性的环境准备（只做一次）
 
@@ -107,13 +123,27 @@ git add teams/<id> && git commit -m "<id>: 训练权重 20 万步" && git push o
 | `policy` 报维度不匹配 | 权重 `obs_size` 与车的射线数不一致；charlie 可吃 33/41，其他队要 33 |
 | 想复现排名 | 组织方用 `bash tools/tournament.sh --seeds=1-20`，只认 `origin/team/*` |
 
-## 7. 基准（`main`）里四队的现状快照
+## 7. 交接时的状态快照
 
-| 队 | policy.json 关键字段 | 观测 | 主控战术 | 官方均分（seeds 1-5） |
+| 队 | 主控 | 观测 | policy_weight | 官方均分（单变量 seeds 1-5） |
 |---|---|---|---|---|
-| alpha | `"placeholder": true` | 33 | 射线建图 + A* | 91.6 |
-| bravo | `"source": "placeholder"` | 33 | 最长缝贪心导航 | 3.7 |
-| charlie | `"untrained_placeholder": true` | 41 | 里程计访问记忆寻路 | 65.3 |
-| delta | 无门控（`policy_weight=0`） | 33 | 5 m 网格 LRTA* | 0.0 |
+| alpha | 射线建图 + A* | 33 | `0.0` | 91.6 |
+| bravo | 最长缝贪心 | 33 | `0.0` | 3.7 |
+| charlie | 里程计记忆寻路 | 41（也吃 33） | `0.20`（打回，建议先置 0） | 48.6（基准 65.3） |
+| delta | 射线建图 + 5 m 网格 A* | 33 | `0.0`（const） | 52.3 |
 
-`main` 上这四行 = 可用的基准版本；R1 的训练权重只在 `r1/*` tag 里留档，不进主线。
+`main` 上是基准版本；R1/R2 的训练权重与代码在 tag `r1/*`、`r2/*` 和 `team/*` 分支里留档。
+
+## 8. 导出（v0.2.6 修）
+
+`examples/rl/train_ppo.py --export` 以前把内存 model 传给 `export_policy.from_sb3()`，
+而它收的是 `.zip` 路径，会直接报错。现在：
+
+```bash
+.venv-train/bin/python examples/rl/train_ppo.py --team=0 --size=25 \
+        --opponent-scene=res://teams/charlie/tank.tscn --steps 400000 \
+        --out teams/alpha/ppo.zip --export teams/alpha/policy.json
+```
+
+给了 `--out` 就用这个 zip 导出；没给会临时落盘再删。导出后务必确认
+`obs_size/action_size` 与车的射线数一致（alpha/bravo/delta 33/4，charlie 41/4 或 33/4 降采样）。

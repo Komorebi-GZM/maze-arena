@@ -63,7 +63,19 @@ def main():
         print("模型已保存:", args.out)
     if args.export:
         from export_policy import from_sb3
-        from_sb3(model, args.export)
+        # from_sb3 收的是 .zip 路径（内部 PPO.load），不是内存里的 model 对象；
+        # 以前直接传 model 会在这里炸。没给 --out 就先落一个临时 zip。
+        artifact = args.out
+        tmp_zip = ""
+        if not artifact:
+            tmp_zip = args.export + ".tmp.zip"
+            model.save(tmp_zip)
+            artifact = tmp_zip
+        try:
+            from_sb3(artifact, args.export)
+        finally:
+            if tmp_zip and os.path.exists(tmp_zip):
+                os.remove(tmp_zip)
         print("权重已导出:", args.export)
     env.close()
     return 0

@@ -1,5 +1,23 @@
 # 变更与存档
 
+## v0.2.6 — 2026-12-03（R2 全场判定 + 工作区清理 + 导出 bug）
+
+规则数值不变。
+
+- **R2 判定**（`docs/decisions/2026-12-03-r2-field.md`，单变量 seeds 1-5）：
+  ALPHA `12ffc3b` 91.6（逐字段等于基准）→ 解禁；BRAVO `2b03473` 3.7 → 解禁；
+  CHARLIE `e6b6d6f` 65.3 → **48.6** → 打回（`policy_weight=0.20` 把旧权重混进转向，
+  改回 0 立刻回到 65.3）；DELTA `aab491d` 0.0 → **52.3** → 解禁（唯一真实提升）。
+- **四队同场**（全部 R2，seeds 1-5）：ALPHA 109.4（5/5 胜）> CHARLIE 45.2 > DELTA 19.2 > BRAVO 5.6。
+- **清理**：仓库外的游离工作区 `/Users/komorebi/projects/delta-wt`（DELTA R2，含未提交改动）与
+  仓库内 `.claude/worktrees/alpha-r2-verify`（ALPHA R2，含未提交改动）都已提交、重放到各自
+  `team/<id>` 分支后删除；组织方 `/tmp` 隔离工作树与本地临时分支一并清掉，
+  `git worktree list` 现在只剩主工作区。
+- **修**：`examples/rl/train_ppo.py --export` 把内存 model 对象传给 `export_policy.from_sb3()`
+  （该函数收的是 `.zip` 路径，内部 `PPO.load`），一直会炸；ALPHA 为此自己写了导出脚本。
+  现改为用 `--out` 的 zip，没有 `--out` 时临时落盘再删。
+- **证据**：R2 分支头打 tag `r2/alpha` `r2/bravo` `r2/charlie` `r2/delta`。
+
 ## v0.2.5 — 2026-12-02（R2 复核：BRAVO 解禁）
 
 规则数值不变。只做复核、记录与一处工具误杀修复。
