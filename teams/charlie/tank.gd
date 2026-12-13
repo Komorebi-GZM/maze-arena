@@ -5,6 +5,9 @@ const FAN_HALF_RAD := deg_to_rad(55.0)
 const DT := 1.0 / 60.0
 const TANK_HALF_CLEAR := 1.04
 const CELL_M := 5.0
+const MAX_POLICY_WEIGHT := 0.35
+
+@export_range(0.0, 0.35, 0.01) var policy_weight := 0.0
 
 var _policy := MLPPolicy.new()
 var _use_trained_policy := false
@@ -33,14 +36,14 @@ func _after_build() -> void:
 			_use_trained_policy = true
 
 func _decide(obs: Dictionary) -> Dictionary:
-	if _use_trained_policy and _policy.ready:
-		return _policy_decide(obs)
 	return _tactical_decide(obs)
 
-func _policy_decide(obs: Dictionary) -> Dictionary:
+func _policy_forward() -> PackedFloat32Array:
+	if not _use_trained_policy or not _policy.ready:
+		return PackedFloat32Array()
 	var vec := observation_vector()
 	if _policy.obs_size == vec.size():
-		return _policy.act(vec)
+		return _policy.forward(vec)
 	if _policy.obs_size == 33 and vec.size() == 41:
 		var down := PackedFloat32Array()
 		for i in 11:
@@ -49,8 +52,8 @@ func _policy_decide(obs: Dictionary) -> Dictionary:
 			down.append(vec[11 + k * 2])
 		for i in range(28, 41):
 			down.append(vec[i])
-		return _policy.act(down)
-	return _tactical_decide(obs)
+		return _policy.forward(down)
+	return PackedFloat32Array()
 
 func _cell_of(pos: Vector3) -> Vector2i:
 	return Vector2i(roundi(pos.x / CELL_M), roundi(pos.z / CELL_M))
@@ -260,9 +263,17 @@ func _tactical_decide(obs: Dictionary) -> Dictionary:
 
 		steer = clampf(-target_ang / 0.42, -1.0, 1.0)
 
-		# 贴墙侧向排斥（防止刮墙减速）
 		var right_near := minf(dists[0], dists[1])
 		var left_near := minf(dists[n - 1], dists[n - 2])
+
+		var pw := clampf(policy_weight, 0.0, MAX_POLICY_WEIGHT)
+		if pw > 0.0 and _use_trained_policy and _policy.ready and front_pass >= 4.2 and right_near >= 1.8 and left_near >= 1.8:
+			var p_out := _policy_forward()
+			if p_out.size() >= 2:
+				var p_steer := clampf(float(p_out[1]), -1.0, 1.0)
+				steer = clampf(lerpf(steer, p_steer, pw), -1.0, 1.0)
+
+		# 贴墙侧向排斥（防止刮墙减速）
 		if right_near < 1.45:
 			steer = clampf(steer - 0.42, -1.0, 1.0)
 		if left_near < 1.45:
