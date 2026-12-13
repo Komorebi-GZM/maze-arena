@@ -6,8 +6,11 @@ const CELL := 5.0 # 公共比赛配置的格距，格子内容完全来自本车
 const FAN := deg_to_rad(55.0)
 const WEAPON := "mg"
 
+# 由官方评测决定是否启用混入。默认逐帧保持原启发式。
+var policy_weight := 0.0
+
 var _policy := MLPPolicy.new()
-var _use_policy := false
+var _has_policy := false
 var _seen := {} # Vector2i -> 1: 通行，负数: 障碍观测的失效帧
 var _path: Array[Vector2i] = []
 var _cursor := 0
@@ -16,11 +19,11 @@ var _reverse := 0
 var _scan_side := 1.0
 
 func _after_build() -> void:
-	if not _policy.load_json(POLICY_PATH):
-		return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(POLICY_PATH))
-	_use_policy = _policy.obs_size == observation_size() and _policy.action_size == 4 \
-		and not bool(data.get("placeholder", false))
+	if not (data is Dictionary) or bool(data.get("placeholder", false)):
+		return
+	_has_policy = _policy.load_dict(data) and _policy.obs_size == observation_size() \
+		and _policy.action_size == 4
 
 func _decide(obs: Dictionary) -> Dictionary:
 	if not external_action.is_empty():
@@ -36,12 +39,6 @@ func _decide(obs: Dictionary) -> Dictionary:
 	var ready_to_fire := bool(combat.get("can_fire", false)) \
 		and not bool(combat.get("spawn_protected", false)) \
 		and float(combat.get("cooldown_remaining", 1.0)) <= 0.001
-	if _use_policy:
-		var output := _policy.forward(observation_vector())
-		if output.size() == 4:
-			# 归档中的 PPO 按裁剪后的动作训练，推理器末层额外加了 tanh。
-			return TankControl.action(_speed_limit(_ppo_axis(output[0]), combat),
-				_ppo_axis(output[1]), _ppo_axis(output[2]), ready_to_fire and output[3] > tanh(0.5))
 
 	var zone: Dictionary = obs.get("objective", {})
 	var motion: Dictionary = obs["motion"]
@@ -114,6 +111,12 @@ func _decide(obs: Dictionary) -> Dictionary:
 
 func _drive(throttle: float, steer: float, aim: float, contact: Dictionary,
 		combat: Dictionary, motion: Dictionary, ready_to_fire: bool) -> Dictionary:
+	var weight := clampf(policy_weight, 0.0, 0.35)
+	if weight > 0.0 and _has_policy:
+		var output := _policy.forward(observation_vector())
+		if output.size() == 4 and is_finite(output[0]) and is_finite(output[1]):
+			throttle = lerpf(throttle, _ppo_axis(output[0]), weight)
+			steer = lerpf(steer, _ppo_axis(output[1]), weight)
 	var dt := 1.0 / float(Engine.physics_ticks_per_second)
 	var speed_ratio := clampf(absf(float(motion["along"])) / spec.max_speed, 0.0, 1.0)
 	var hull_step := steer * deg_to_rad(spec.turn_rate) * lerpf(1.0, 0.62, speed_ratio) * dt
