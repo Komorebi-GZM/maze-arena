@@ -2,11 +2,16 @@ extends TankAgent
 
 ## BRAVO：先占中央圈，炮塔解耦射击，车体负责绕墙。
 ## 观测只用射线和裁判字段。external_action 留给训练桥。
-## policy.json 的 source=placeholder 时走下面的战术；
-## 训练导出（没有这个字段）后改为网络输出 + 贴墙护栏。
+## 最长缝贪心是主控。policy 只按 policy_weight 混油门/转向。
+## policy_weight=0 时与混入之前的战术完全一致（删掉 policy.json 的 source 也不会被网络接管）。
+## 远程训练（本机不跑）：
+##   .venv-train/bin/python examples/rl/train_ppo.py --team=1 --size=25 \
+##       --opponent-scene=res://teams/alpha/tank.tscn --steps 400000 \
+##       --out teams/bravo/ppo.zip --export teams/bravo/policy.json
 
 var _policy := MLPPolicy.new()
-var _policy_placeholder := true
+## 0 = 纯启发式。训完后最多开到 0.35，不能让网络独占。
+var policy_weight := 0.0
 
 var _stall := 0.0
 var _last_dist := -1.0
@@ -18,14 +23,7 @@ var _last_ray := -1
 var _creep := 0.0
 
 func _after_build() -> void:
-	var path := "res://teams/bravo/policy.json"
-	var text := FileAccess.get_file_as_string(path)
-	_policy.load_json(path)
-	var parsed = JSON.parse_string(text)
-	if parsed is Dictionary:
-		_policy_placeholder = str((parsed as Dictionary).get("source", "")) == "placeholder"
-	else:
-		_policy_placeholder = true
+	_policy.load_json("res://teams/bravo/policy.json")
 
 func _decide(obs: Dictionary) -> Dictionary:
 	if not external_action.is_empty():
@@ -33,8 +31,6 @@ func _decide(obs: Dictionary) -> Dictionary:
 	var combat: Dictionary = obs.get("combat", {})
 	if not bool(combat.get("alive", true)):
 		return TankControl.idle()
-	if _policy.ready and not _policy_placeholder:
-		return _guard(obs, _policy.act(observation_vector()))
 	return _tactical(obs)
 
 func _tactical(obs: Dictionary) -> Dictionary:
@@ -119,6 +115,15 @@ func _tactical(obs: Dictionary) -> Dictionary:
 		steer = _steer_s
 
 	var aim := _aim(contact, motion, combat, has_contact)
+	# 权重为 0 时下面整段不执行，油门/转向保持启发式原值。
+	var w := clampf(policy_weight, 0.0, 0.35)
+	if w > 0.0 and _policy.ready:
+		var net := _policy.act(observation_vector())
+		throttle = clampf(lerpf(throttle, float(net.get("throttle", throttle)), w), -1.0, 1.0)
+		steer = clampf(lerpf(steer, float(net.get("steer", steer)), w), -1.0, 1.0)
+		if front_m < 1.6 and throttle > 0.05:
+			throttle = -0.45
+			steer = _open_side(rays)
 	return TankControl.action(throttle, steer, aim.x, aim.y > 0.5, "mg")
 
 func _guard(obs: Dictionary, action: Dictionary) -> Dictionary:
